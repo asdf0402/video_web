@@ -1,0 +1,36 @@
+__pycache__/
+.video_web
+
+# Python
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# 환경변수
+.env
+.env.*
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log
+
+# 업로드된 영상/미디어 (용량 큰 파일)
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
