@@ -5,7 +5,7 @@ const DUMMY_VIDEOS = Array.from({ length: 50 }, (_, i) => ({
     thumbnail: "",
 }));
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 12;
 let currentPage = 1;
 let isLoading = false;
 

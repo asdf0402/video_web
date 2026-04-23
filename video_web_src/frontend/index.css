@@ -48,18 +48,32 @@ header {
 /* 메인 콘텐츠 */
 main {
     margin-top: 56px;
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
     padding: 1%;
-    border-style: solid;
 }
 
-.video_card{
-    width: calc((100% - 3 * 8px) / 4);   
-    height: calc((100vh - 56px - 50px) /3);
+/* 태블릿: 2열 */
+@media (max-width: 1024px) {
+    main {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* 모바일: 1열 */
+@media (max-width: 600px) {
+    main {
+        grid-template-columns: 1fr;
+    }
+}
+
+.video_card {
+    position: relative; /* 자식요소 배치 기준 */
+    aspect-ratio: 16 / 9;
     border-style: solid;
     border-radius: 5%;
+    overflow: hidden;
 }
 
 
