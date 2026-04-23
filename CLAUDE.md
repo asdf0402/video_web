@@ -28,14 +28,17 @@ pip install -r requirements.txt  # if/when a requirements file is added
 ## Architecture
 
 - `video_web_src/backend/main.py` — FastAPI application entry point (`app = FastAPI()`)
-- `video_web_src/frontend/` — Static HTML pages:
-  - `index.html` — Main page with navigation (hot algorithm, hot videos, home, subscriptions, library)
-  - `player.html` — Video player page (empty)
-  - `upload.html` — Video upload page (empty)
-  - `setting.html` — Settings page
+- `video_web_src/frontend/` — Static HTML pages served directly by the browser:
+  - `index.html` + `index.css` + `index.js` — Main page: fixed top search bar, fixed bottom nav (핫한 알고리즘, 핫한 동영상, 홈, 구독, 라이브러리), video grid in `<main>`
+  - `player.html` — Video player page (stub)
+  - `upload.html` — Video upload page (stub)
+  - `setting.html` — Settings page (stub)
+
+The frontend JS fetches from the FastAPI backend. There is no bundler or build step — edit HTML/CSS/JS directly.
 
 ## Notes
 
 - The `.video_web/` directory is the Python virtual environment (not application code)
+- There is a typo in `index.css`: `.nav-hot-alrogithm` (misspelled) vs `.nav-hot-algorithm` in HTML — these don't match
 - Video/media files (mp4, avi, mov, mkv, webm) are gitignored
 - Environment variables go in `.env` (gitignored)

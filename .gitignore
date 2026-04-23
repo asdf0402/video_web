@@ -1,5 +1,6 @@
 __pycache__/
 .video_web
+.netflex_clone
 
 # Python
 *.pyc

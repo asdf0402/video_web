@@ -9,6 +9,7 @@ body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: #f5f5f5;
     color: #333;
+    overflow-x: hidden;                                                                                                                                              
 }
 
 /* 상단 헤더 - 검색바 */
@@ -45,7 +46,24 @@ header {
 }
 
 /* 메인 콘텐츠 */
+main {
+    margin-top: 56px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 1%;
+    border-style: solid;
+}
 
+.video_card{
+    width: calc((100% - 3 * 8px) / 4);   
+    height: calc((100vh - 56px - 50px) /3);
+    border-style: solid;
+    border-radius: 5%;
+}
+.thumbnail {
+
+}
 /* 하단 네비게이션 */
 #nav_under {
     position: fixed;
@@ -57,112 +75,46 @@ header {
     align-items: center;
     z-index: 100;
     padding: 0;
-    gap: 0;
+    gap: 8px;
 }
 
 
-.nav-home {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 100%;
-    margin: 0;
-    background: #fff ;
-    border-radius: 10px 10px 0 0;
-    border:solid #000;
-    border-width: 1.5px 1px 1px 1px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: filter 0.2s;
-}
-
-.nav-hot-alrogithm{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 100%;
-    margin: 0;
-    background: #b2f4ff ;
-    border-radius: 10px 10px 0 0;
-    border:solid #000;
-    border-width: 1.5px 1px 0px 2px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: filter 0.2s;
-}
-
-.nav-hot-video{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 100%;
-    margin: 0;
-    background: #b2f4ff ;
-    border-radius: 10px 10px 0 0;
-    border:solid #000;
-    border-width: 1.5px 1px 1px 1px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: filter 0.2s;
-}
-
-.nav-subscribe {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 100%;
-    margin: 0;
-    background: #b2f4ff ;
-    border-radius: 10px 10px 0 0;
-    border:solid #000;
-    border-width: 1.5px 1px 1px 1px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: filter 0.2s;
-}
-
+.nav-home,
+.nav-hot-algorithm,
+.nav-hot-video,
+.nav-subscribe,
 .nav-library {
     display: flex;
     align-items: center;
     justify-content: center;
     flex: 1;
-    height: 100%;
+    height: 80%;
     margin: 0;
-    background: #b2f4ff ;
-    border-radius: 10px 10px 0 0;
-    border:solid #000;
-    border-width: 1.5px 1px 1px 1px;
-    font-size: 15px;
+    border: none;
+    border-radius: 999px;
+    font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-    transition: filter 0.2s;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    transition: transform 0.15s, box-shadow 0.15s;
 }
 
-.nav-item:last-child {
-    border-right: 1px solid #000;
+.nav-home:hover,
+.nav-hot-algorithm:hover,
+.nav-hot-video:hover,
+.nav-subscribe:hover,
+.nav-library:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
 }
 
-.nav-item:hover {
-    filter: brightness(0.95);
+.nav-home {
+    background: #fff;
 }
 
-.nav-item:active {
-    filter: brightness(0.88);
-}
-
-
-.nav-home:hover {
-    filter: brightness(0.95);
-}
-
-.nav-home:active {
-    filter: brightness(0.88);
+.nav-hot-algorithm,
+.nav-hot-video,
+.nav-subscribe,
+.nav-library {
+    background: #b2f4ff;
 }
