@@ -47,7 +47,7 @@ document.querySelector('#search-bar').addEventListener('keydown', (e) => {
     }
 });
 
-document.querySelector('.nav-hot-algorithm').addEventListener('click', (e) => {
+document.querySelector('.category').addEventListener('click', (e) => {
 
 });
 

@@ -61,9 +61,12 @@ main {
     border-style: solid;
     border-radius: 5%;
 }
+
+
 .thumbnail {
 
 }
+
 /* 하단 네비게이션 */
 #nav_under {
     position: fixed;
@@ -80,7 +83,7 @@ main {
 
 
 .nav-home,
-.nav-hot-algorithm,
+.category,
 .nav-hot-video,
 .nav-subscribe,
 .nav-library {
@@ -100,7 +103,7 @@ main {
 }
 
 .nav-home:hover,
-.nav-hot-algorithm:hover,
+.category:hover,
 .nav-hot-video:hover,
 .nav-subscribe:hover,
 .nav-library:hover {
@@ -112,7 +115,7 @@ main {
     background: #fff;
 }
 
-.nav-hot-algorithm,
+.category,
 .nav-hot-video,
 .nav-subscribe,
 .nav-library {
