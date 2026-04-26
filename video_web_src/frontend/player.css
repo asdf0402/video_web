@@ -1,0 +1,64 @@
+* {
+    margin: 0;
+    padding: 0;
+}
+
+header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
+    background-color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    z-index: 100;
+}
+
+#search-bar {
+    width: 100%;
+    max-width: 600px;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid #ddd;
+    border-radius: 18px;
+    font-size: 14px;
+    outline: none;
+    background-color: #f9f9f9;
+}
+
+#search-bar:focus {
+    border-color: #999;
+    background-color: #fff;
+}
+
+
+body {
+    box-sizing: border-box;
+    padding-top: 56px;
+    height: 100vh;
+    display: grid;
+    grid-template-areas:
+        "screen comment"
+        "description comment";
+    grid-template-columns: 3fr 1fr;
+    grid-template-rows: 3fr 1fr;
+}
+
+.screen {
+    grid-area: screen;
+    border-style: solid;
+}
+
+.comment {
+    grid-area: comment;
+    border-style: solid;
+}
+
+.description {
+    grid-area: description;
+    border-style: solid;
+}
