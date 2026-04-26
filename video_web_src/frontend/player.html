@@ -1,17 +1,347 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>video_web - player</title>
     <link rel="stylesheet" href="player.css">
 </head>
 <body>
     <header>
         <input type="text" id="search-bar" placeholder="검색...">
     </header>
-    <div class="screen"></div>
-    <div class="comment"></div>
-    <div class="description"></div>
+
+    <div class="screen">
+        <video id="player-video" poster="">
+            <source src="" type="video/mp4">
+        </video>
+        <div class="progress-bar">
+            <div class="progress-filled"></div>
+            <div class="progress-thumb"></div>
+        </div>
+        <div class="controls-row">
+            <div class="controls-left">
+                <button class="ctrl-btn" id="btn-play" title="재생">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+                <div class="volume-wrap">
+                    <button class="ctrl-btn" id="btn-mute" title="음소거">
+                        <svg class="icon-vol-on" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                        <svg class="icon-vol-off" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06A8.99 8.99 0 0 0 17.73 19L19 20.27 20.27 19 5.27 4 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+                    </button>
+                    <input class="volume-slider" id="volume-slider" type="range" min="0" max="1" step="0.05" value="1">
+                </div>
+                <span class="time-display"><span id="time-current">0:00</span> / <span id="time-total">0:00</span></span>
+            </div>
+            <div class="controls-right">
+                <button class="ctrl-btn" id="btn-fullscreen" title="전체화면">
+                    <svg class="icon-fs-enter" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+                    <svg class="icon-fs-exit" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="description">
+        <div class="video-meta">
+            <div class="channel-avatar"></div>
+            <h1 class="video-title">샘플 동영상 제목입니다 - 프로토타입</h1>
+            <span class="views">조회수 12,345회</span>
+            <span class="upload-date">2026.04.20.</span>
+            <button class="action-btn">👍 1.2천</button>
+            <button class="action-btn">👎</button>
+            <button class="action-btn">공유</button>
+            <button class="action-btn">저장</button>
+        </div>
+        <p class="video-description">
+            여기는 동영상 설명이 들어가는 자리입니다. 프로토타입용 더미 텍스트로,
+            실제 서비스에서는 업로더가 작성한 설명, 해시태그, 타임스탬프 링크 등이
+            표시됩니다. 길이가 길어지면 이 영역 안에서 스크롤됩니다.
+        </p>
+    </div>
+
+    <div class="comment">
+        <h2 class="comment-header">댓글 42개</h2>
+        <div class="comment-input">
+            <div class="user-avatar"></div>
+            <input type="text" placeholder="댓글 추가...">
+        </div>
+        <ul class="comment-list">
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">사용자1</span>
+                        <span class="comment-time">2일 전</span>
+                    </div>
+                    <p class="comment-text">정말 유익한 영상이네요! 잘 봤습니다.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">video_lover</span>
+                        <span class="comment-time">5시간 전</span>
+                    </div>
+                    <p class="comment-text">첫 번째 챕터 부분 다시 보러 왔습니다 ㅎㅎ</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">코딩하는너구리</span>
+                        <span class="comment-time">1주 전</span>
+                    </div>
+                    <p class="comment-text">설명이 깔끔해서 이해가 쏙쏙 됩니다. 다음 영상도 기대할게요!</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">홍길동</span>
+                        <span class="comment-time">3주 전</span>
+                    </div>
+                    <p class="comment-text">알고리즘이 이끌어줘서 들어왔습니다.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">개발자K</span>
+                        <span class="comment-time">1개월 전</span>
+                    </div>
+                    <p class="comment-text">좋은 콘텐츠 감사합니다. 구독하고 갑니다!</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">초보러너</span>
+                        <span class="comment-time">1시간 전</span>
+                    </div>
+                    <p class="comment-text">이거 보고 바로 따라해봤는데 잘 되네요. 감사합니다!</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">백엔드충</span>
+                        <span class="comment-time">3시간 전</span>
+                    </div>
+                    <p class="comment-text">중간에 설명한 부분 다시 한 번 풀어주실 수 있을까요?</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">데이터좋아</span>
+                        <span class="comment-time">8시간 전</span>
+                    </div>
+                    <p class="comment-text">아 이거 진짜 도움 많이 됐습니다. 다음 강의도 빨리 보고 싶어요.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">디자인러</span>
+                        <span class="comment-time">1일 전</span>
+                    </div>
+                    <p class="comment-text">UI가 깔끔해서 보기 편해요 ㅎㅎ</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">자취생</span>
+                        <span class="comment-time">2일 전</span>
+                    </div>
+                    <p class="comment-text">밤에 보다가 잠들었는데 다시 봐야겠어요.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">취준생2026</span>
+                        <span class="comment-time">3일 전</span>
+                    </div>
+                    <p class="comment-text">면접 준비하면서 도움 많이 받았습니다.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">밤샘러</span>
+                        <span class="comment-time">5일 전</span>
+                    </div>
+                    <p class="comment-text">새벽 3시에 보고 있습니다... 꿀잼이네요</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">프론트엔드러</span>
+                        <span class="comment-time">1주 전</span>
+                    </div>
+                    <p class="comment-text">CSS 그리드 이렇게 쓰는 거 처음 알았네요. 감사합니다!</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">코린이</span>
+                        <span class="comment-time">2주 전</span>
+                    </div>
+                    <p class="comment-text">초보인데 따라가기 좋네요!</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">시니어개발자</span>
+                        <span class="comment-time">3주 전</span>
+                    </div>
+                    <p class="comment-text">설명이 정확합니다. 잘 정리하셨네요.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">방랑객</span>
+                        <span class="comment-time">3주 전</span>
+                    </div>
+                    <p class="comment-text">오랜만에 좋은 강의 봅니다.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">ㅇㅇ</span>
+                        <span class="comment-time">1개월 전</span>
+                    </div>
+                    <p class="comment-text">ㄹㅇ 이거 보고 이해됨</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">조용한구독자</span>
+                        <span class="comment-time">1개월 전</span>
+                    </div>
+                    <p class="comment-text">처음으로 댓글 남겨봅니다. 감사합니다.</p>
+                </div>
+            </li>
+            <li class="comment-item">
+                <div class="comment-avatar"></div>
+                <div class="comment-body">
+                    <div class="comment-meta">
+                        <span class="comment-author">게임러</span>
+                        <span class="comment-time">2개월 전</span>
+                    </div>
+                    <p class="comment-text">게임 만들 때 참고해야겠네요.</p>
+                </div>
+            </li>
+        </ul>
+    </div>
+    <div class="extra_video">
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 1</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 2</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 3</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 4</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 5</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 6</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 7</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 8</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 9</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 10</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 11</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 12</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 13</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 14</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 15</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 16</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 17</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 18</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 19</p>
+        </div>
+        <div class="extra-card">
+            <div class="extra-thumb"></div>
+            <p class="extra-title">추천 영상 제목 20</p>
+        </div>
+    </div>
+
+    <script src="player.js"></script>
 </body>
 </html>
