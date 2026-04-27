@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>video_web - 설정</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="setting.css">
+</head>
+<body>
+
+<header>
+    <button class="header-back" onclick="history.back()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6"/>
+        </svg>
+    </button>
+    <span class="header-title">설정</span>
+</header>
+
+<div class="scroll-area">
+    <div class="layout">
+
+        <!-- 프로필 -->
+        <div class="profile-card">
+            <div class="profile-avatar">
+                나
+                <div class="avatar-edit-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="profile-info">
+                <div class="profile-name">사용자 닉네임</div>
+                <div class="profile-email">user@example.com</div>
+            </div>
+            <button class="profile-edit-btn">프로필 편집</button>
+        </div>
+
+        <!-- 데스크톱 사이드바 네비 (모바일에서는 숨김) -->
+        <nav class="section-nav">
+            <button class="section-nav-item active" data-target="account" onclick="selectSection('account')">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">계정</div>
+                    <div class="acc-sub">이메일, 비밀번호, 연결 계정</div>
+                </div>
+            </button>
+            <button class="section-nav-item" data-target="notif" onclick="selectSection('notif')">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">알림</div>
+                    <div class="acc-sub">구독, 댓글, 라이브 알림 설정</div>
+                </div>
+            </button>
+            <button class="section-nav-item" data-target="playback" onclick="selectSection('playback')">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="5 3 19 12 5 21 5 3"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">재생</div>
+                    <div class="acc-sub">화질, 속도, 자동 재생</div>
+                </div>
+            </button>
+            <button class="section-nav-item" data-target="privacy" onclick="selectSection('privacy')">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">개인정보 및 보안</div>
+                    <div class="acc-sub">시청 기록, 공개 설정, 데이터</div>
+                </div>
+            </button>
+            <button class="section-nav-item" data-target="about" onclick="selectSection('about')">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">정보</div>
+                    <div class="acc-sub">약관, 버전 v0.1.0-alpha</div>
+                </div>
+            </button>
+        </nav>
+
+        <main class="main-content">
+
+            <!-- 계정 -->
+            <div class="acc-card active" data-section="account">
+                <button class="acc-trigger" aria-expanded="false" onclick="toggleAcc(this)">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">계정</div>
+                        <div class="acc-sub">이메일, 비밀번호, 연결 계정</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <div class="row" onclick="openModal('email')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 7l10 7 10-7"/></svg></div>
+                            <div class="row-body"><div class="row-label">이메일 주소</div><div class="row-sub">user@example.com</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row" onclick="openModal('password')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div>
+                            <div class="row-body"><div class="row-label">비밀번호 변경</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row" onclick="openModal('connected')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg></div>
+                            <div class="row-body"><div class="row-label">연결된 계정</div><div class="row-sub">Google, Apple</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 알림 -->
+            <div class="acc-card" data-section="notif">
+                <button class="acc-trigger" aria-expanded="false" onclick="toggleAcc(this)">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">알림</div>
+                        <div class="acc-sub">구독, 댓글, 라이브 알림 설정</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg></div>
+                            <div class="row-body"><div class="row-label">구독 채널 새 영상</div></div>
+                            <label class="toggle"><input type="checkbox" checked onchange="saveToggle('notif_sub', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
+                            <div class="row-body"><div class="row-label">댓글 및 답글</div></div>
+                            <label class="toggle"><input type="checkbox" checked onchange="saveToggle('notif_comment', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg></div>
+                            <div class="row-body"><div class="row-label">추천 및 좋아요</div></div>
+                            <label class="toggle"><input type="checkbox" onchange="saveToggle('notif_like', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></div>
+                            <div class="row-body"><div class="row-label">라이브 알림</div></div>
+                            <label class="toggle"><input type="checkbox" checked onchange="saveToggle('notif_live', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 재생 -->
+            <div class="acc-card" data-section="playback">
+                <button class="acc-trigger" aria-expanded="false" onclick="toggleAcc(this)">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">재생</div>
+                        <div class="acc-sub">화질, 속도, 자동 재생</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <div class="row" onclick="openModal('quality')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+                            <div class="row-body"><div class="row-label">기본 화질</div></div>
+                            <div class="row-right"><span class="row-value" id="val-quality">자동</span><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row" onclick="openModal('speed')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+                            <div class="row-body"><div class="row-label">재생 속도</div></div>
+                            <div class="row-right"><span class="row-value" id="val-speed">1.0×</span><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
+                            <div class="row-body"><div class="row-label">자동 재생</div><div class="row-sub">다음 영상 자동 재생</div></div>
+                            <label class="toggle"><input type="checkbox" checked onchange="saveToggle('autoplay', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2H3v16h5v4l4-4h5l4-4V2zM11 11V7M15 11V7"/></svg></div>
+                            <div class="row-body"><div class="row-label">자막 자동 표시</div></div>
+                            <label class="toggle"><input type="checkbox" onchange="saveToggle('subtitle', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 개인정보 -->
+            <div class="acc-card" data-section="privacy">
+                <button class="acc-trigger" aria-expanded="false" onclick="toggleAcc(this)">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">개인정보 및 보안</div>
+                        <div class="acc-sub">시청 기록, 공개 설정, 데이터</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <div class="row" onclick="openModal('history')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>
+                            <div class="row-body"><div class="row-label">시청 기록</div><div class="row-sub">기록 관리 및 삭제</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg></div>
+                            <div class="row-body"><div class="row-label">프로필 공개</div></div>
+                            <label class="toggle"><input type="checkbox" checked onchange="saveToggle('public_profile', this.checked)"><span class="toggle-track"></span></label>
+                        </div>
+                        <div class="row" onclick="openModal('data')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
+                            <div class="row-body"><div class="row-label">데이터 및 쿠키</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 앱 정보 -->
+            <div class="acc-card" data-section="about">
+                <button class="acc-trigger" aria-expanded="false" onclick="toggleAcc(this)">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">정보</div>
+                        <div class="acc-sub">약관, 버전 v0.1.0-alpha</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <div class="row" onclick="openModal('terms')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+                            <div class="row-body"><div class="row-label">이용약관</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row" onclick="openModal('privacy_policy')">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                            <div class="row-body"><div class="row-label">개인정보처리방침</div></div>
+                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+                        </div>
+                        <div class="row no-hover">
+                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+                            <div class="row-body"><div class="row-label">앱 버전</div><div class="row-sub">v0.1.0-alpha</div></div>
+                            <div class="row-right"><span class="badge badge-new">NEW</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- 로그아웃 / 탈퇴 -->
+        <div class="bottom-actions">
+            <div class="acc-card">
+                <div class="row" onclick="handleLogout()">
+                    <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></div>
+                    <div class="row-body"><div class="row-label">로그아웃</div></div>
+                </div>
+                <div class="row row-danger" onclick="handleDeleteAccount()">
+                    <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg></div>
+                    <div class="row-body"><div class="row-label">계정 탈퇴</div></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Bottom Nav -->
+<nav id="nav_under">
+    <button class="nav-btn nav-other" onclick="location.href='index.html'">카테고리</button>
+    <button class="nav-btn nav-other">핫한 동영상</button>
+    <button class="nav-btn nav-home" onclick="location.href='index.html'">홈</button>
+    <button class="nav-btn nav-other">구독</button>
+    <button class="nav-btn nav-active">설정</button>
+</nav>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal" onclick="closeModalOnBg(event)">
+    <div class="modal-sheet">
+        <div class="modal-handle"></div>
+        <div class="modal-title" id="modal-title"></div>
+        <div id="modal-body"></div>
+    </div>
+</div>
+
+<script src="setting.js"></script>
+</body>
+</html>

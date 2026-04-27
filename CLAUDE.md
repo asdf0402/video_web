@@ -30,6 +30,7 @@ pip install -r requirements.txt  # if/when a requirements file is added
 - `video_web_src/backend/main.py` — FastAPI application entry point (`app = FastAPI()`)
 - `video_web_src/frontend/` — Static HTML pages served directly by the browser:
   - `index.html` + `index.css` + `index.js` — Main page: fixed top search bar, fixed bottom nav (핫한 알고리즘, 핫한 동영상, 홈, 구독, 라이브러리), video grid in `<main>`
+  - `channel.html` + `channel.css` + `channel.js` — Channel page: tabs (동영상/재생목록/게시판/소개/채널 관리). "채널 관리" tab is hidden unless `?owner=1` is present in the URL (placeholder until real auth). All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`.
   - `player.html` — Video player page (stub)
   - `upload.html` — Video upload page (stub)
   - `setting.html` — Settings page (stub)
