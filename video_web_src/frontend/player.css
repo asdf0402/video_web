@@ -14,9 +14,9 @@ body {
     grid-template-areas:
         "screen comment"
         "description comment"
-        "extra_video extra_video";
+        "extra-video extra-video";
     grid-template-columns: 3fr 1fr;
-    grid-template-rows: calc((100vh - 64px) * 3 / 4) calc((100vh - 64px) / 4) auto;
+    grid-template-rows: calc((100vh - 56px) * 3 / 4) calc((100vh - 56px) / 4) auto;
     gap: 8px;
     padding-left: 8px;
     padding-right: 8px;
@@ -136,11 +136,6 @@ header {
 }
 
 .progress-bar:hover .progress-thumb {
-    opacity: 1;
-}
-
-.screen:hover .progress-bar,
-.screen.paused .progress-bar {
     opacity: 1;
 }
 
@@ -269,8 +264,8 @@ header {
 }
 
 /* === Extra Video === */
-.extra_video {
-    grid-area: extra_video;
+.extra-video {
+    grid-area: extra-video;
     background-color: #000;
     border-radius: 12px;
     display: flex;
@@ -281,7 +276,7 @@ header {
     scrollbar-width: none;
 }
 
-.extra_video::-webkit-scrollbar {
+.extra-video::-webkit-scrollbar {
     display: none;
 }
 
@@ -303,7 +298,7 @@ header {
     margin-top: 6px;
     font-size: 13px;
     font-weight: 600;
-    color: #333;
+    color: #eee;
     line-height: 1.3;
 }
 

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>video_web - 채널</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="channel.css">
+</head>
+<body>
+
+    <header>
+        <input type="text" id="search-bar" placeholder="검색...">
+    </header>
+
+    <div class="banner" style="height: 0px"></div>
+
+    <div class="channel-wrap">
+        <div class="channel-header">
+            <div class="channel-avatar">CH</div>
+            <div class="channel-meta">
+                <div class="channel-name">샘플 채널</div>
+                <div class="channel-sub-info">
+                    <span>구독자 1.2만명</span>
+                    <span>영상 48개</span>
+                </div>
+            </div>
+            <button class="subscribe-btn" id="subBtn" onclick="toggleSub()">구독</button>
+        </div>
+    </div>
+
+    <div class="tabs-bar">
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="videos">동영상</button>
+            <button class="tab-btn" data-tab="playlist">재생목록</button>
+            <button class="tab-btn" data-tab="board">게시판</button>
+            <button class="tab-btn" data-tab="about">소개</button>
+            <button class="tab-btn" data-tab="manage">채널 관리</button>
+        </div>
+    </div>
+
+    <div class="content-area">
+
+        <!-- 동영상 -->
+        <div class="tab-panel active" id="tab-videos">
+            <div class="section">
+                <div class="section-header">
+                    <div class="section-title">최신 업로드</div>
+                    <button class="expand-btn" onclick="toggleExpand('grid-latest', 'latest-grid-full', this)">+</button>
+                </div>
+                <div class="video-hscroll" id="grid-latest"></div>
+                <div class="video-grid-full" id="latest-grid-full" style="display:none"></div>
+            </div>
+            <div class="section">
+                <div class="section-header">
+                    <div class="section-title">인기 영상</div>
+                    <button class="expand-btn" onclick="toggleExpand('grid-popular', 'popular-grid-full', this)">+</button>
+                </div>
+                <div class="video-hscroll" id="grid-popular"></div>
+                <div class="video-grid-full" id="popular-grid-full" style="display:none"></div>
+            </div>
+        </div>
+
+        <!-- 재생목록 -->
+        <div class="tab-panel" id="tab-playlist">
+            <div class="playlist-grid" id="playlist-grid"></div>
+        </div>
+
+        <!-- 게시판 -->
+        <div class="tab-panel" id="tab-board">
+            <div class="board-list" id="board-list"></div>
+        </div>
+
+        <!-- 채널 관리 -->
+        <div class="tab-panel" id="tab-manage">
+            <div class="manage-grid">
+                <div class="manage-stat-card">
+                    <div class="manage-stat-label">구독자</div>
+                    <div class="manage-stat-val">12,400</div>
+                    <div class="manage-stat-change up">▲ 이번 달 +230</div>
+                </div>
+                <div class="manage-stat-card">
+                    <div class="manage-stat-label">총 조회수</div>
+                    <div class="manage-stat-val">2,340,000</div>
+                    <div class="manage-stat-change up">▲ 이번 달 +18,400</div>
+                </div>
+                <div class="manage-stat-card">
+                    <div class="manage-stat-label">업로드 영상</div>
+                    <div class="manage-stat-val">48</div>
+                    <div class="manage-stat-change">이번 달 3개</div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <div class="manage-section-title" style="margin-bottom:0;">영상 관리</div>
+                <button class="manage-btn primary" onclick="location.href='upload.html'">+ 업로드</button>
+            </div>
+            <div id="manage-video-list"></div>
+        </div>
+
+        <!-- 소개 -->
+        <div class="tab-panel" id="tab-about">
+            <div class="about-layout">
+                <p class="about-desc">안녕하세요, 샘플 채널입니다.
+
+이 채널에서는 다양한 주제의 영상을 업로드합니다.
+기술, 일상, 리뷰, 브이로그 등 다양한 콘텐츠를 다루고 있으니
+구독하고 새 영상을 놓치지 마세요!
+
+매주 화요일과 금요일에 새 영상을 업로드합니다.</p>
+                <div class="about-side">
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">구독자</div>
+                        <div class="about-stat-val">12,400</div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">총 조회수</div>
+                        <div class="about-stat-val">2,340,000</div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">개설일</div>
+                        <div class="about-stat-val" style="font-size:15px;font-weight:600;">2022년 3월 14일</div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <a class="about-link" href="#">
+                        <div class="about-link-dot"></div>
+                        sample-channel.com
+                    </a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <nav id="nav_under">
+        <button class="nav-btn nav-other" onclick="location.href='index.html'">카테고리</button>
+        <button class="nav-btn nav-other">핫한 동영상</button>
+        <button class="nav-btn nav-home" onclick="location.href='index.html'">홈</button>
+        <button class="nav-btn nav-other">구독</button>
+        <button class="nav-btn nav-other">라이브러리</button>
+    </nav>
+
+    <script src="channel.js" defer></script>
+</body>
+</html>
