@@ -77,12 +77,25 @@ let activeVideos = DUMMY_VIDEOS;
 
 const grid = document.querySelector('#video-grid');
 
+function showToast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('visible'));
+    setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 300); }, 3000);
+}
+
 function createCard(video) {
     const card = document.createElement('div');
-    card.className = 'video_card';
+    card.className = 'video-card';
+    // Skip <img> entirely when thumbnail is empty — an empty src triggers a spurious page request.
+    const thumb = video.thumbnail
+        ? `<img src="${esc(video.thumbnail)}" alt="${esc(video.title)}">`
+        : `<div class="thumbnail-placeholder" aria-hidden="true"></div>`;
     card.innerHTML = `
         <figure class="thumbnail">
-            <img src="${esc(video.thumbnail)}" alt="${esc(video.title)}">
+            ${thumb}
             <figcaption>${esc(video.title)}</figcaption>
         </figure>
     `;
@@ -108,12 +121,12 @@ observer.observe(document.querySelector('#scroll-end'));
 
 document.querySelector('#search-bar').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-        // search submit (not implemented yet)
+        // TODO: submit search query to backend
     }
 });
 
-document.querySelector('.category').addEventListener('click', (e) => {
-    // category click (not implemented yet)
+document.querySelector('.category').addEventListener('click', () => {
+    // TODO: open category filter panel
 });
 
 // ── Channel-mode templates ─────────────────────────────────────
@@ -185,7 +198,10 @@ function renderManagePanel() {
 // ── Channel mode entry ─────────────────────────────────────────
 function enterChannelMode(id) {
     const ch = CHANNELS[id];
-    if (!ch) return; // 모르는 채널이면 홈 모드 그대로
+    if (!ch) {
+        showToast(`채널 '${id}'을(를) 찾을 수 없습니다.`);
+        return;
+    }
 
     document.body.classList.add('channel-mode');
 
@@ -236,7 +252,10 @@ function enterChannelMode(id) {
 
     setupTabs();
     setupSubscribeToggle();
+
+    // TODO: wire up manage panel buttons (data-action="edit", data-route="upload")
 }
+
 
 // ── Tabs (ARIA + arrow-key nav) ────────────────────────────────
 function setupTabs() {

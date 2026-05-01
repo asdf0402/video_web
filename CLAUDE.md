@@ -27,14 +27,22 @@ pip install -r requirements.txt  # if/when a requirements file is added
 
 ## Architecture
 
-- `video_web_src/backend/main.py` — FastAPI application entry point (`app = FastAPI()`)
-- `video_web_src/frontend/` — Static HTML pages served directly by the browser:
-  - `index.html` + `index.css` + `index.js` — Main page. Two modes driven by URL params:
-    - **Home mode** (no params) — fixed top search bar, fixed bottom nav (카테고리, 핫한 동영상, 홈, 구독, 라이브러리), 4-column video grid in `<main>`
-    - **Channel mode** (`?channel=N`) — Variant A 컴팩트 수평 banner appears under the search bar (avatar / name / sub-info / 구독 button / tabs), and the grid below shows that channel's videos in latest-first order. Tabs (동영상/재생목록/게시판/소개/채널 관리) switch which container is visible. "채널 관리" tab is hidden unless `?owner=1` is also present (placeholder until real auth). All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`.
-  - `player.html` — Video player page (stub)
-  - `upload.html` — Video upload page (stub)
-  - `setting.html` — Settings page (stub)
+### Backend (`video_web_src/backend/`)
+
+- `main.py` — FastAPI entry point. Includes the router and mounts static assets at `/static/`. HTML pages are served by explicit routes, not StaticFiles, to avoid duplicate URLs.
+- `config.py` — Single source of truth for `FRONTEND_DIR` (shared by main and routes).
+- `routes/endpoint.py` — Page routes: `GET /` → index.html, `GET /player?v=ID` → player.html, `GET /setting` → setting.html.
+- `services/service_logic.py` — Business logic stubs. `get_video()` raises `NotImplementedError` until streaming is implemented.
+
+### Frontend (`video_web_src/frontend/`)
+
+CSS/JS assets are served at `/static/<file>` by FastAPI; all HTML `<link>` and `<script>` refs use `/static/` absolute paths.
+
+- `index.html` + `index.css` + `index.js` — Main page. Two modes driven by URL params:
+  - **Home mode** (no params) — fixed top search bar, fixed bottom nav (카테고리, 핫한 동영상, 홈, 구독, 라이브러리), 4-column video grid in `<main>`
+  - **Channel mode** (`?channel=N`) — Variant A 컴팩트 수평 banner appears under the search bar (avatar / name / sub-info / 구독 button / tabs), and the grid below shows that channel's videos in latest-first order. Tabs (동영상/재생목록/게시판/소개/채널 관리) switch which container is visible. "채널 관리" tab is hidden unless `?owner=1` is also present (placeholder until real auth). All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`. Unknown channel IDs show a toast error.
+- `player.html` — Video player page (stub). Receives video id via `?v=VIDEO_ID`.
+- `setting.html` + `setting.js` — Settings page. All event handling uses data attributes + JS event listeners (no inline `onclick`/`onchange`) to allow future CSP. Settings persisted to `localStorage` under key `vw_settings`.
 
 The frontend JS fetches from the FastAPI backend. There is no bundler or build step — edit HTML/CSS/JS directly.
 
