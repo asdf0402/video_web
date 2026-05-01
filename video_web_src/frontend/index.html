@@ -4,13 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>video_web</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="index.css">
 </head>
 <body>
 
     <header>
-        <input type="text" id="search-bar" placeholder="검색...">
+        <label for="search-bar" class="visually-hidden">검색</label>
+        <input type="search" id="search-bar" placeholder="검색...">
     </header>
+
+    <div id="channel-banner" class="a-banner" hidden>
+        <div class="a-banner-inner">
+            <div class="a-row">
+                <div class="a-avatar" id="channel-avatar" aria-hidden="true"></div>
+                <div class="a-meta">
+                    <div class="a-name" id="channel-name"></div>
+                    <div class="a-stat">
+                        <span id="channel-subs"></span>
+                        <span aria-hidden="true">·</span>
+                        <span id="channel-count"></span>
+                    </div>
+                    <p class="a-desc" id="channel-desc"></p>
+                </div>
+                <button class="a-sub-btn" id="subBtn" type="button" aria-pressed="false">구독</button>
+            </div>
+            <div class="a-tabs" role="tablist" aria-label="채널 탭">
+                <button class="a-tab active" type="button" role="tab" aria-selected="true" aria-controls="tab-videos" id="tabbtn-videos" data-tab="videos">동영상</button>
+                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-playlist" id="tabbtn-playlist" data-tab="playlist" tabindex="-1">재생목록</button>
+                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-board" id="tabbtn-board" data-tab="board" tabindex="-1">게시판</button>
+                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-about" id="tabbtn-about" data-tab="about" tabindex="-1">소개</button>
+                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-manage" id="tabbtn-manage" data-tab="manage" tabindex="-1">채널 관리</button>
+            </div>
+        </div>
+    </div>
 
     <nav id="nav_under">
         <button class="category">카테고리</button>
@@ -20,9 +49,46 @@
         <button class="nav-library">라이브러리</button>
     </nav>
 
-    <main id="video-grid"></main>
-    
+    <main id="video-grid" role="tabpanel" aria-labelledby="tabbtn-videos"></main>
+
     <div id="scroll-end"></div>
+
+    <div id="channel-panels" hidden>
+        <div class="tab-panel" id="tab-playlist" role="tabpanel" aria-labelledby="tabbtn-playlist">
+            <div class="playlist-grid" id="playlist-grid"></div>
+        </div>
+        <div class="tab-panel" id="tab-board" role="tabpanel" aria-labelledby="tabbtn-board">
+            <div class="board-list" id="board-list"></div>
+        </div>
+        <div class="tab-panel" id="tab-about" role="tabpanel" aria-labelledby="tabbtn-about">
+            <div class="about-layout">
+                <p class="about-desc" id="about-desc"></p>
+                <div class="about-side">
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">구독자</div>
+                        <div class="about-stat-val" id="about-subs"></div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">총 조회수</div>
+                        <div class="about-stat-val" id="about-views"></div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <div class="about-stat-row">
+                        <div class="about-stat-label">개설일</div>
+                        <div class="about-stat-val about-stat-val--small" id="about-since"></div>
+                    </div>
+                    <div class="about-divider"></div>
+                    <a class="about-link" id="about-link" href="#">
+                        <div class="about-link-dot" aria-hidden="true"></div>
+                        <span id="about-link-text"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="tab-panel" id="tab-manage" role="tabpanel" aria-labelledby="tabbtn-manage"></div>
+    </div>
+
     <script src="index.js"></script>
 </body>
 </html>
