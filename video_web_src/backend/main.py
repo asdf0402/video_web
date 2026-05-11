@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from .routes.endpoint import router as web_router
+from .web.endpoint import router as web_router
 from pathlib import Path
 from .data.database_init import create_db_and_tables
 

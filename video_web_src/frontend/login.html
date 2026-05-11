@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>video_web - 로그인</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+
+<header>
+    <button class="header-back" id="backBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6"/>
+        </svg>
+    </button>
+    <span class="header-title">계정</span>
+</header>
+
+<div class="scroll-area">
+    <div class="layout">
+
+        <div class="tab-switcher">
+            <button class="tab-btn active" data-tab="login">로그인</button>
+            <button class="tab-btn" data-tab="signup">회원가입</button>
+        </div>
+
+        <div class="form-card" id="form-login">
+            <div class="form-field">
+                <label class="field-label" for="login-username">아이디</label>
+                <input class="field-input" id="login-username" type="text" placeholder="아이디 입력" autocomplete="username">
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="login-password">비밀번호</label>
+                <input class="field-input" id="login-password" type="password" placeholder="비밀번호 입력" autocomplete="current-password">
+            </div>
+            <div class="error-msg" id="login-error" hidden></div>
+            <button class="submit-btn" id="login-submit">로그인</button>
+        </div>
+
+        <div class="form-card" id="form-signup" hidden>
+            <div class="form-field">
+                <label class="field-label" for="signup-username">아이디</label>
+                <input class="field-input" id="signup-username" type="text" placeholder="아이디 입력" autocomplete="username">
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="signup-name">이름</label>
+                <input class="field-input" id="signup-name" type="text" placeholder="이름 입력" autocomplete="name">
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="signup-email">이메일</label>
+                <input class="field-input" id="signup-email" type="email" placeholder="이메일 입력" autocomplete="email">
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="signup-password">비밀번호</label>
+                <input class="field-input" id="signup-password" type="password" placeholder="비밀번호 입력" autocomplete="new-password">
+            </div>
+            <div class="error-msg" id="signup-error" hidden></div>
+            <button class="submit-btn" id="signup-submit">가입하기</button>
+        </div>
+
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/static/login.js"></script>
+</body>
+</html>

@@ -1,6 +1,10 @@
 from fastapi import APIRouter, Query
 from fastapi.responses import FileResponse
 from pathlib import Path
+from ..model import user_login, user_signin
+from ..services import service_logic as service
+from ..data import raw_data_logic as data
+from ..data.database_init import SessionDep
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
@@ -28,3 +32,16 @@ async def get_setting():
 # async def stream_video(video_id: str):
 #     from ..services import service_logic as service
 #     return service.get_video(video_id)
+
+
+@router.get("/login-page")
+async def get_login():
+    return FileResponse(FRONTEND_DIR / "login.html")
+
+@router.post("/login")
+async def login_account(user: user_login, session: SessionDep):
+    return service.config_account(session, user)
+
+@router.post("/sign-in")
+async def create_user(user: user_signin, session: SessionDep):
+    return data.create_user(session, user)

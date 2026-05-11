@@ -1,12 +1,15 @@
-from fastapi import FastAPI
 from pydantic import BaseModel, EmailStr
 
-class UserIn(BaseModel):
+class user_login(BaseModel):
     username: str
     password: str
-    email: EmailStr
-    full_name: str | None = None
 
+class user_signin(BaseModel):
+    username: str
+    password: str
+    name: str
+    email: EmailStr
+    
 
 class UserOut(BaseModel):
     username: str
