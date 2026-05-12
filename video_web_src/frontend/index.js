@@ -303,6 +303,39 @@ function setupSubscribeToggle() {
     });
 }
 
+// ── Auth ───────────────────────────────────────────────────────
+const authBtn = document.getElementById('auth-btn');
+let currentUser = null;
+
+async function fetchMe() {
+    const res = await fetch('/me');
+    return res.ok ? res.json() : null;
+}
+
+async function loadAuthState() {
+    let me = await fetchMe();
+    // access 만료(401)면 refresh로 한 번 더 시도. refresh도 만료면 비로그인.
+    if (!me) {
+        const r = await fetch('/refresh', { method: 'POST' });
+        if (r.ok) me = await fetchMe();
+    }
+
+    currentUser = me;
+    authBtn.textContent = me ? `로그아웃 (${me.username})` : '로그인';
+    authBtn.hidden = false;
+}
+
+authBtn.addEventListener('click', async () => {
+    if (currentUser) {
+        await fetch('/logout', { method: 'POST' });
+        location.reload();
+    } else {
+        location.href = '/login-page';
+    }
+});
+
+loadAuthState();
+
 // ── Boot ───────────────────────────────────────────────────────
 if (CH_ID) {
     enterChannelMode(CH_ID);

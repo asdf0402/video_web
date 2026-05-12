@@ -1,0 +1,99 @@
+import os
+from datetime import datetime, timedelta, timezone
+from fastapi import Cookie, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
+from jose import JWTError, jwt
+from sqlmodel import Session
+from ..data import raw_data_logic as data
+from ..data.raw_data_logic import pwd_context
+from ..data.database_init import SessionDep
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError(".env에 SECRET_KEY가 설정되지 않았습니다.")
+
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+
+def create_access_token(user_id: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    return jwt.encode({"sub": user_id, "type": "access", "exp": expire}, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_refresh_token(user_id: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    return jwt.encode({"sub": user_id, "type": "refresh", "exp": expire}, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_token(token: str) -> dict:
+    try:
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
+
+
+def get_current_user(session: SessionDep, token: str = Cookie(None, alias="access_token")):
+    if token is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
+    payload = decode_token(token)
+    if payload.get("type") != "access":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
+    user = data.config_account(session, payload["sub"])
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
+    return user
+
+
+def get_video(video_id: str) -> StreamingResponse:
+    # TODO: implement video file streaming from storage
+    raise NotImplementedError(
+        f"Video streaming not yet implemented (video_id={video_id!r})"
+    )
+
+
+def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="Refresh Token이 없습니다.")
+    payload = decode_token(refresh_token)
+    # refresh 토큰만 허용. access 토큰으로 갱신 시도하면 거부한다.
+    if payload.get("type") != "refresh":
+        raise HTTPException(status_code=401, detail="올바른 토큰 타입이 아닙니다.")
+
+    response.set_cookie(
+        key="access_token",
+        value=create_access_token(payload["sub"]),
+        httponly=True,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    return {"message": "토큰 갱신 완료"}
+
+
+def config_account(session: Session, user_data, response: Response) -> dict:
+    user = data.config_account(session, user_data.username)
+    # 아이디가 없어도, 비밀번호가 틀려도 같은 메시지를 줘야 한다.
+    # "아이디가 없습니다"라고 하면 공격자가 계정 존재 여부를 알 수 있다.
+    if not user or not pwd_context.verify(user_data.password, user.password):
+        raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.")
+
+    # httponly=True → JS에서 document.cookie로 읽기 불가 (XSS 방어)
+    # samesite="lax" → CSRF 기본 방어
+    response.set_cookie(
+        key="access_token",
+        value=create_access_token(user.id),
+        httponly=True,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=create_refresh_token(user.id),
+        httponly=True,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        path="/refresh",  # refresh 엔드포인트에서만 전송되게 경로 제한
+    )
+
+    return {"message": "로그인 성공", "username": user.id}

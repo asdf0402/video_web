@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, Response
 from pathlib import Path
 from ..model import user_login, user_signin
-from ..services import service_logic as service
+from ..services import auth as service
+from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
 from ..data import raw_data_logic as data
 from ..data.database_init import SessionDep
 
@@ -18,7 +19,6 @@ async def get_home():
 
 @router.get("/player")
 async def get_player(v: str = Query(default="")):
-    # video_id is passed as ?v=VIDEO_ID; player.html reads it from location.search
     return FileResponse(FRONTEND_DIR / "player.html")
 
 
@@ -27,21 +27,33 @@ async def get_setting():
     return FileResponse(FRONTEND_DIR / "setting.html")
 
 
-# /video/{video_id}: streaming not yet implemented — disabled until service_logic is ready
-# @router.get("/video/{video_id}")
-# async def stream_video(video_id: str):
-#     from ..services import service_logic as service
-#     return service.get_video(video_id)
-
-
 @router.get("/login-page")
 async def get_login():
     return FileResponse(FRONTEND_DIR / "login.html")
 
+
 @router.post("/login")
-async def login_account(user: user_login, session: SessionDep):
-    return service.config_account(session, user)
+async def login_account(user: user_login, session: SessionDep, response: Response):
+    return service.config_account(session, user, response)
+
+
+@router.post("/refresh")
+async def refresh(response: Response, refresh_token: str | None = Cookie(default=None)):
+    return service.refresh_access_token(refresh_token, response)
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie("access_token")
+    response.delete_cookie("refresh_token", path="/refresh")
+    return {"message": "로그아웃 성공"}
+
 
 @router.post("/sign-in")
 async def create_user(user: user_signin, session: SessionDep):
     return data.create_user(session, user)
+
+
+@router.get("/me")
+async def get_me(current_user=Depends(get_current_user)):
+    return {"username": current_user.id, "email": current_user.email, "name": current_user.name}
