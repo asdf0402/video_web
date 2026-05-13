@@ -1,12 +1,12 @@
 import os
 from datetime import datetime, timedelta, timezone
 from fastapi import Cookie, HTTPException, Response, status
-from fastapi.responses import StreamingResponse
 from jose import JWTError, jwt
 from sqlmodel import Session
 from ..data import raw_data_logic as data
-from ..data.raw_data_logic import pwd_context
 from ..data.database_init import SessionDep
+from ..model.user import UserSignup
+from .security import hash_password, verify_password
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
@@ -41,17 +41,10 @@ def get_current_user(session: SessionDep, token: str = Cookie(None, alias="acces
     payload = decode_token(token)
     if payload.get("type") != "access":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
-    user = data.config_account(session, payload["sub"])
+    user = data.get_user_by_id(session, payload["sub"])
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
     return user
-
-
-def get_video(video_id: str) -> StreamingResponse:
-    # TODO: implement video file streaming from storage
-    raise NotImplementedError(
-        f"Video streaming not yet implemented (video_id={video_id!r})"
-    )
 
 
 def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
@@ -84,11 +77,11 @@ def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
     return {"message": "토큰 갱신 완료"}
 
 
-def config_account(session: Session, user_data, response: Response) -> dict:
-    user = data.config_account(session, user_data.username)
+def login(session: Session, user_data, response: Response) -> dict:
+    user = data.get_user_by_id(session, user_data.username)
     # 아이디가 없어도, 비밀번호가 틀려도 같은 메시지를 줘야 한다.
     # "아이디가 없습니다"라고 하면 공격자가 계정 존재 여부를 알 수 있다.
-    if not user or not pwd_context.verify(user_data.password, user.password):
+    if not user or not verify_password(user_data.password, user.password):
         raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.")
 
     # httponly=True → JS에서 document.cookie로 읽기 불가 (XSS 방어)
@@ -113,3 +106,7 @@ def config_account(session: Session, user_data, response: Response) -> dict:
     )
 
     return {"message": "로그인 성공", "username": user.id}
+
+
+def register_user(session: Session, new: UserSignup) -> dict:
+    return data.create_user(session, new, hash_password(new.password))

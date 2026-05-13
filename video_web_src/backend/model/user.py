@@ -1,12 +1,12 @@
 from pydantic import BaseModel, EmailStr, field_validator
 
 
-class user_login(BaseModel):
+class UserLogin(BaseModel):
     username: str
     password: str
 
 
-class user_signin(BaseModel):
+class UserSignup(BaseModel):
     username: str
     password: str
     name: str
@@ -19,16 +19,3 @@ class user_signin(BaseModel):
         if len(v.encode()) > 72:
             raise ValueError("비밀번호는 72바이트를 초과할 수 없습니다.")
         return v
-
-
-class UserOut(BaseModel):
-    username: str
-    email: EmailStr
-    full_name: str | None = None
-
-
-class UserInDB(BaseModel):
-    username: str
-    hashed_password: str
-    email: EmailStr
-    full_name: str | None = None

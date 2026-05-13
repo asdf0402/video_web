@@ -1,11 +1,10 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Cookie, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
 from pathlib import Path
 from ..limiter import limiter
-from ..model import user_login, user_signin
+from ..model import UserLogin, UserSignup
 from ..services import auth as service
 from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
-from ..data import raw_data_logic as data
 from ..data.database_init import SessionDep
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -35,8 +34,8 @@ async def get_login():
 
 @router.post("/login")
 @limiter.limit("10/minute")
-async def login_account(request: Request, user: user_login, session: SessionDep, response: Response):
-    return service.config_account(session, user, response)
+async def login_account(request: Request, user: UserLogin, session: SessionDep, response: Response):
+    return service.login(session, user, response)
 
 
 @router.post("/refresh")
@@ -52,8 +51,8 @@ async def logout(response: Response):
 
 
 @router.post("/sign-in")
-async def create_user(user: user_signin, session: SessionDep):
-    return data.create_user(session, user)
+async def create_user(user: UserSignup, session: SessionDep):
+    return service.register_user(session, user)
 
 
 @router.get("/me")

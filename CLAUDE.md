@@ -30,9 +30,12 @@ pip install -r requirements.txt  # if/when a requirements file is added
 ### Backend (`video_web_src/backend/`)
 
 - `main.py` — FastAPI entry point. Includes the router and mounts static assets at `/static/`. HTML pages are served by explicit routes, not StaticFiles, to avoid duplicate URLs.
-- `config.py` — Single source of truth for `FRONTEND_DIR` (shared by main and routes).
-- `routes/endpoint.py` — Page routes: `GET /` → index.html, `GET /player?v=ID` → player.html, `GET /setting` → setting.html.
+- `web/endpoint.py` — All routes: page routes (`GET /`, `/player`, `/setting`, `/login-page`) and API routes (`POST /login`, `/sign-in`, `/logout`, `/refresh`, `GET /me`).
+- `services/auth.py` — Authentication logic: `login()`, `register_user()`, `get_current_user()`, token helpers.
+- `services/security.py` — Password hashing/verification (`hash_password`, `verify_password`).
 - `services/service_logic.py` — Business logic stubs. `get_video()` raises `NotImplementedError` until streaming is implemented.
+- `data/raw_data_logic.py` — DB access: `create_user()`, `get_user_by_id()`.
+- `model/user.py` — Pydantic request models: `UserLogin`, `UserSignup`.
 
 ### Frontend (`video_web_src/frontend/`)
 
