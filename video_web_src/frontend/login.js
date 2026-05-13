@@ -45,6 +45,7 @@ document.getElementById('login-submit').addEventListener('click', async () => {
     btn.disabled = true;
     btn.textContent = '로그인 중...';
 
+    let redirecting = false;
     try {
         const res = await fetch('/login', {
             method: 'POST',
@@ -56,13 +57,16 @@ document.getElementById('login-submit').addEventListener('click', async () => {
             showError('login-error', data.detail || '로그인에 실패했습니다.');
         } else {
             showToast('로그인 성공!');
+            redirecting = true;
             setTimeout(() => { location.href = '/'; }, 800);
         }
     } catch {
         showError('login-error', '서버에 연결할 수 없습니다.');
     } finally {
-        btn.disabled = false;
-        btn.textContent = '로그인';
+        if (!redirecting) {
+            btn.disabled = false;
+            btn.textContent = '로그인';
+        }
     }
 });
 
