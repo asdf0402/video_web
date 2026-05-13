@@ -1,24 +1,4 @@
-import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
-
-from video_web_src.backend.main import app
-from video_web_src.backend.data.database_init import postgresql_engine
-from video_web_src.backend.data.database_table.user_table import User
-
-
-@pytest.fixture(name="client")
-def client_fixture():
-    client = TestClient(app)
-    yield client
-    # 테스트에서 생성한 유저 정리
-    with Session(postgresql_engine) as session:
-        for username in ["testuser"]:
-            user = session.get(User, username)
-            if user:
-                session.delete(user)
-        session.commit()
-
 
 VALID_USER = {
     "username": "testuser",
