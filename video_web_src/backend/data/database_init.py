@@ -12,7 +12,7 @@ database_url = os.getenv("DATABASE_URL")
 if not database_url:
     raise ValueError("database_url이 설정되지 않았습니다.")
 else:
-    postgresql_engine = create_engine(database_url, echo=True)
+    postgresql_engine = create_engine(database_url, echo=os.getenv("ENV") != "production")
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(postgresql_engine)

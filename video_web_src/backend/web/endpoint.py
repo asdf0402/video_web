@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from pathlib import Path
+from ..limiter import limiter
 from ..model import user_login, user_signin
 from ..services import auth as service
 from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
@@ -33,7 +34,8 @@ async def get_login():
 
 
 @router.post("/login")
-async def login_account(user: user_login, session: SessionDep, response: Response):
+@limiter.limit("10/minute")
+async def login_account(request: Request, user: user_login, session: SessionDep, response: Response):
     return service.config_account(session, user, response)
 
 
