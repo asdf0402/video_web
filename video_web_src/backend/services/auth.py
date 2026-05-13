@@ -15,6 +15,7 @@ if not SECRET_KEY:
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+IS_PRODUCTION = os.getenv("ENV") == "production"
 
 
 def create_access_token(user_id: str) -> str:
@@ -61,12 +62,24 @@ def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
     if payload.get("type") != "refresh":
         raise HTTPException(status_code=401, detail="올바른 토큰 타입이 아닙니다.")
 
+    user_id = payload["sub"]
     response.set_cookie(
         key="access_token",
-        value=create_access_token(payload["sub"]),
+        value=create_access_token(user_id),
         httponly=True,
+        secure=IS_PRODUCTION,
         samesite="lax",
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    # refresh 토큰 회전: 이전 토큰을 새 토큰으로 교체해 탈취된 토큰의 재사용을 차단한다.
+    response.set_cookie(
+        key="refresh_token",
+        value=create_refresh_token(user_id),
+        httponly=True,
+        secure=IS_PRODUCTION,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        path="/refresh",
     )
     return {"message": "토큰 갱신 완료"}
 
@@ -80,10 +93,12 @@ def config_account(session: Session, user_data, response: Response) -> dict:
 
     # httponly=True → JS에서 document.cookie로 읽기 불가 (XSS 방어)
     # samesite="lax" → CSRF 기본 방어
+    # secure=IS_PRODUCTION → 운영 환경(HTTPS)에서만 쿠키 전송
     response.set_cookie(
         key="access_token",
         value=create_access_token(user.id),
         httponly=True,
+        secure=IS_PRODUCTION,
         samesite="lax",
         max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
@@ -91,6 +106,7 @@ def config_account(session: Session, user_data, response: Response) -> dict:
         key="refresh_token",
         value=create_refresh_token(user.id),
         httponly=True,
+        secure=IS_PRODUCTION,
         samesite="lax",
         max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
         path="/refresh",  # refresh 엔드포인트에서만 전송되게 경로 제한
