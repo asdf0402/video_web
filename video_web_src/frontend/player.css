@@ -13,8 +13,7 @@ body {
     display: grid;
     grid-template-areas:
         "screen comment"
-        "description comment"
-        "extra-video extra-video";
+        "description comment";
     grid-template-columns: 3fr 1fr;
     grid-template-rows: calc((100vh - 80px) * 3 / 4) calc((100vh - 80px) / 4) auto;
     gap: 8px;

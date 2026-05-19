@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse, Response
 from pathlib import Path
 from ..limiter import limiter
 from ..model import UserLogin, UserSignup
-from ..services import auth as service
+from ..services import auth
 from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
 from ..data.database_init import SessionDep
 
@@ -11,7 +11,7 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
 router = APIRouter()
 
-
+#-----------------------get html--------------------#
 @router.get("/")
 async def get_home():
     return FileResponse(FRONTEND_DIR / "index.html")
@@ -31,16 +31,16 @@ async def get_setting():
 async def get_login():
     return FileResponse(FRONTEND_DIR / "login.html")
 
-
+#-------------------로그인 및 회원가입---------------#
 @router.post("/login")
 @limiter.limit("10/minute")
 async def login_account(request: Request, user: UserLogin, session: SessionDep, response: Response):
-    return service.login(session, user, response)
+    return auth.login(session, user, response)
 
 
 @router.post("/refresh")
 async def refresh(response: Response, refresh_token: str | None = Cookie(default=None)):
-    return service.refresh_access_token(refresh_token, response)
+    return auth.refresh_access_token(refresh_token, response)
 
 
 @router.post("/logout")
@@ -52,7 +52,7 @@ async def logout(response: Response):
 
 @router.post("/sign-in")
 async def create_user(user: UserSignup, session: SessionDep):
-    return service.register_user(session, user)
+    return auth.register_user(session, user)
 
 
 @router.get("/me")

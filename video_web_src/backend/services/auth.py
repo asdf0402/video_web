@@ -62,7 +62,7 @@ def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
         httponly=True,
         secure=IS_PRODUCTION,
         samesite="lax",
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,   #초 단위
     )
     # refresh 토큰 회전: 이전 토큰을 새 토큰으로 교체해 탈취된 토큰의 재사용을 차단한다.
     response.set_cookie(
@@ -71,7 +71,7 @@ def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
         httponly=True,
         secure=IS_PRODUCTION,
         samesite="lax",
-        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,   #초 단위
         path="/refresh",
     )
     return {"message": "토큰 갱신 완료"}
