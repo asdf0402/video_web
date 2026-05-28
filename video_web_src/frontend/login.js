@@ -97,6 +97,9 @@ document.getElementById('signup-submit').addEventListener('click', async () => {
             showError('signup-error', data.detail || '가입에 실패했습니다.');
         } else {
             showToast('가입 완료! 로그인해주세요.');
+            ['signup-username', 'signup-name', 'signup-email', 'signup-password'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
             document.querySelector('[data-tab="login"]').click();
         }
     } catch {

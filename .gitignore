@@ -35,3 +35,5 @@ Thumbs.db
 *.mkv
 *.webm
 .claude/
+
+todolist.md

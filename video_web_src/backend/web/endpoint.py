@@ -17,6 +17,11 @@ async def get_home():
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
+@router.get("/channel")
+async def get_channel(id: str = Query(default="")):
+    return FileResponse(FRONTEND_DIR / "channel.html")
+
+
 @router.get("/player")
 async def get_player(v: str = Query(default="")):
     return FileResponse(FRONTEND_DIR / "player.html")

@@ -128,9 +128,9 @@ main {
 
 .video-card {
     position: relative;
-    aspect-ratio: 16 / 9;
-    border: 1px solid var(--color-border);
+    border: 3px solid var(--color-border);
     border-radius: 5%;
+    aspect-ratio: 16 / 11;
     overflow: hidden;
 }
 
@@ -239,20 +239,20 @@ main {
     background: var(--color-bg);
     border-bottom: 1px solid var(--color-border);
     /* main이 padding 1% + 4col + 3*8px gap 일 때 한 카드의 높이.
-       card_w = (100vw*0.98 - 24px)/4, card_h = card_w * 9/16 */
-    height: calc((100vw * 0.98 - 24px) / 4 * 9 / 16);
+       card_w = (100vw*0.98 - 24px)/4, card_h = card_w * 11/16 */
+    height: calc((100vw * 0.98 - 24px) / 4 * 11 / 16);
     overflow: hidden;
 }
 @media (max-width: 1024px) {
     #channel-banner {
         /* 2-col: card_w = (100vw*0.98 - 8px)/2 */
-        height: calc((100vw * 0.98 - 8px) / 2 * 9 / 16);
+        height: calc((100vw * 0.98 - 8px) / 2 * 11 / 16);
     }
 }
 @media (max-width: 600px) {
     #channel-banner {
         /* 1-col: card_w = 100vw*0.98 */
-        height: calc(100vw * 0.98 * 9 / 16);
+        height: calc(100vw * 0.98 * 11 / 16);
     }
 }
 
