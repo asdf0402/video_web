@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Cookie, Depends, Query, Request
+from fastapi import APIRouter, Cookie, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pathlib import Path
 from ..limiter import limiter
@@ -20,6 +20,26 @@ async def get_home():
 @router.get("/channel")
 async def get_channel(id: str = Query(default="")):
     return FileResponse(FRONTEND_DIR / "channel.html")
+
+
+@router.post("/channel/upload", status_code=202)
+async def upload_video(
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    description: str = Form(default=""),
+    visibility: str = Form(default="public"),
+    channel: str = Form(default=""),
+    thumbnail: UploadFile | None = File(default=None),
+    current_user=Depends(get_current_user),
+):
+    # TODO: 업로드된 파일을 스토리지(MinIO)에 저장하고 동영상 DB 레코드를 생성한다.
+    return {
+        "message": "업로드 요청을 받았습니다.",
+        "title": title,
+        "filename": file.filename,
+        "visibility": visibility,
+        "channel": channel,
+    }
 
 
 @router.get("/player")

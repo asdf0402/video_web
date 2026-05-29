@@ -29,17 +29,17 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 #--------MinIO-----------------#
 
-MinIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
-MinIO_ACCESS_KEY = os.getenv("MinIO_ACCESS_KEY")
-MinIO_SECRET_KEY = os.getenv("MinIO_SECRET_KEY")
+MIOIO_ENDPOINT = os.getenv("MIOIO_ENDPOINT", "localhost:9000")
+MIOIO_ACCESS_KEY = os.getenv("MIOIO_ACCESS_KEY")
+MIOIO_SECRET_KEY = os.getenv("MIOIO_SECRET_KEY")
 
-if not MinIO_ACCESS_KEY or not MinIO_SECRET_KEY:
+if not MIOIO_ACCESS_KEY or not MIOIO_SECRET_KEY:
     raise ValueError("MinIO 환경변수가 설정되지 않았습니다.")
 
 minio_client = Minio(
-    MinIO_ENDPOINT,
-    access_key=MinIO_ACCESS_KEY,
-    secret_key=MinIO_SECRET_KEY,
+    MIOIO_ENDPOINT,
+    access_key=MIOIO_ACCESS_KEY,
+    secret_key=MIOIO_SECRET_KEY,
     secure=False
 )
 

@@ -49,15 +49,23 @@ async def user_already_exists_handler(request: Request, exc: UserAlreadyExists):
 
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError):
-    errors = exc.errors()
-    first = errors[0] if errors else {}
-    loc = first.get("loc") or ()
-    # loc 형식: ("body", "email") 처럼 마지막 항목이 필드명.
-    field = loc[-1] if loc else None
-    label = FIELD_LABELS.get(field, "입력값")
+    # loc 형식: ("body", "email") 처럼 첫 항목이 위치, 마지막 항목이 필드명.
+    # 요청 본문(body) 검증 실패만 사용자용 메시지로 변환하고,
+    # 쿼리/경로 파라미터 오류는 일반 메시지를 유지한다.
+    fields = []
+    for err in exc.errors():
+        loc = err.get("loc") or ()
+        if len(loc) > 1 and loc[0] == "body" and loc[-1] not in fields:
+            fields.append(loc[-1])
+    if not fields:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "잘못된 요청입니다."},
+        )
+    labels = ", ".join(FIELD_LABELS.get(f, "입력값") for f in fields)
     return JSONResponse(
         status_code=422,
-        content={"detail": f"{label} 형식이 올바르지 않습니다."},
+        content={"detail": f"{labels} 형식이 올바르지 않습니다."},
     )
 
 

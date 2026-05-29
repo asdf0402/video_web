@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/index.css">
+    <link rel="stylesheet" href="/static/channel.css">
 </head>
 <body class="channel-mode">
 
@@ -88,6 +88,61 @@
 
     <main id="video-grid" role="tabpanel" aria-labelledby="tabbtn-videos"></main>
     <div id="scroll-end"></div>
+
+    <div id="upload-modal" class="upload-modal" hidden>
+        <div class="upload-card" role="dialog" aria-modal="true" aria-labelledby="upload-title">
+            <div class="upload-head">
+                <h2 id="upload-title">동영상 업로드</h2>
+                <button class="upload-close" type="button" data-action="close-upload" aria-label="닫기">&times;</button>
+            </div>
+
+            <div class="upload-body">
+                <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="동영상 파일 선택">
+                    <input type="file" id="video-file" accept="video/*" hidden>
+                    <div class="drop-inner">
+                        <div class="drop-icon" aria-hidden="true">&#8593;</div>
+                        <p class="drop-text">동영상을 끌어다 놓거나 클릭하여 선택</p>
+                        <p class="drop-hint">MP4, WebM, MOV 등</p>
+                    </div>
+                </div>
+                <div id="file-info" class="file-info" hidden></div>
+
+                <div class="form-field">
+                    <label class="field-label" for="up-title">제목 *</label>
+                    <input class="field-input" type="text" id="up-title" maxlength="100" placeholder="제목을 입력하세요">
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label" for="up-desc">설명</label>
+                    <textarea class="field-input field-textarea" id="up-desc" rows="4" placeholder="동영상 설명 (선택)"></textarea>
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label" for="thumb-file">썸네일</label>
+                    <input class="field-file" type="file" id="thumb-file" accept="image/*">
+                    <img id="thumb-preview" class="thumb-preview" alt="썸네일 미리보기" hidden>
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label" for="up-visibility">공개 범위</label>
+                    <select class="field-input" id="up-visibility">
+                        <option value="public">공개</option>
+                        <option value="unlisted">일부공개</option>
+                        <option value="private">비공개</option>
+                    </select>
+                </div>
+
+                <div id="upload-progress" class="upload-progress" hidden>
+                    <div class="upload-progress-track"><span id="upload-progress-fill"></span></div>
+                    <span id="upload-progress-pct">0%</span>
+                </div>
+
+                <div id="upload-error" class="error-msg" hidden></div>
+
+                <button id="upload-submit" class="submit-btn" type="button">업로드</button>
+            </div>
+        </div>
+    </div>
 
     <script src="/static/channel.js"></script>
 </body>

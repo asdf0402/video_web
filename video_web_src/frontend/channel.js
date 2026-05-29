@@ -226,6 +226,7 @@ function initChannel(id) {
 
     if (IS_OWNER) {
         document.getElementById('tab-manage').innerHTML = renderManagePanel();
+        setupUpload();
     } else {
         document.getElementById('tabbtn-manage')?.remove();
         document.getElementById('tab-manage')?.remove();
@@ -277,6 +278,159 @@ function setupSubscribeToggle() {
         const subscribed = subBtn.classList.toggle('subscribed');
         subBtn.textContent = subscribed ? '구독 중' : '구독';
         subBtn.setAttribute('aria-pressed', subscribed ? 'true' : 'false');
+    });
+}
+
+// ── Upload ─────────────────────────────────────────────────────
+function setupUpload() {
+    const modal = document.getElementById('upload-modal');
+    const dropZone = document.getElementById('drop-zone');
+    const videoInput = document.getElementById('video-file');
+    const fileInfo = document.getElementById('file-info');
+    const thumbInput = document.getElementById('thumb-file');
+    const thumbPreview = document.getElementById('thumb-preview');
+    const titleInput = document.getElementById('up-title');
+    const descInput = document.getElementById('up-desc');
+    const visibilityInput = document.getElementById('up-visibility');
+    const errorEl = document.getElementById('upload-error');
+    const submitBtn = document.getElementById('upload-submit');
+    const progressEl = document.getElementById('upload-progress');
+    const progressFill = document.getElementById('upload-progress-fill');
+    const progressPct = document.getElementById('upload-progress-pct');
+
+    function showError(msg) {
+        errorEl.textContent = msg;
+        errorEl.hidden = false;
+    }
+    function clearError() { errorEl.hidden = true; }
+
+    function formatSize(bytes) {
+        if (bytes >= 1024 * 1024 * 1024) return (bytes / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+        if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function showFile(file) {
+        if (!file) return;
+        fileInfo.innerHTML = `${esc(file.name)}<small>${esc(formatSize(file.size))}</small>`;
+        fileInfo.hidden = false;
+    }
+
+    function openModal() {
+        clearError();
+        modal.hidden = false;
+    }
+    function closeModal() {
+        modal.hidden = true;
+    }
+
+    // 관리 패널의 "+ 업로드" 버튼 (data-route="upload") — 위임으로 처리
+    document.getElementById('tab-manage')?.addEventListener('click', e => {
+        if (e.target.closest('[data-route="upload"]')) openModal();
+    });
+
+    // 닫기: ✕ 버튼 / 배경 클릭 / Esc
+    modal.querySelector('[data-action="close-upload"]').addEventListener('click', closeModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+
+    // 파일 선택 (클릭 / 키보드 / 드래그앤드롭)
+    dropZone.addEventListener('click', () => videoInput.click());
+    dropZone.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); videoInput.click(); }
+    });
+    videoInput.addEventListener('change', () => showFile(videoInput.files[0]));
+
+    dropZone.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith('video/')) {
+            videoInput.files = e.dataTransfer.files;
+            showFile(file);
+        }
+    });
+
+    // 썸네일 미리보기
+    thumbInput.addEventListener('change', () => {
+        const file = thumbInput.files[0];
+        if (file) {
+            thumbPreview.src = URL.createObjectURL(file);
+            thumbPreview.hidden = false;
+        } else {
+            thumbPreview.hidden = true;
+        }
+    });
+
+    // 제출
+    submitBtn.addEventListener('click', () => {
+        clearError();
+        const videoFile = videoInput.files[0];
+        const title = titleInput.value.trim();
+
+        if (!videoFile) { showError('동영상 파일을 선택해주세요.'); return; }
+        if (!title) { showError('제목을 입력해주세요.'); return; }
+
+        const form = new FormData();
+        form.append('file', videoFile);
+        form.append('title', title);
+        form.append('description', descInput.value.trim());
+        form.append('visibility', visibilityInput.value);
+        form.append('channel', CH_ID ?? '');
+        if (thumbInput.files[0]) form.append('thumbnail', thumbInput.files[0]);
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = '업로드 중...';
+        progressEl.hidden = false;
+        progressFill.style.width = '0%';
+        progressPct.textContent = '0%';
+
+        // 대용량 영상의 진행률 표시를 위해 XHR 사용 (Content-Type은 브라우저가 설정).
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/channel/upload');
+
+        xhr.upload.addEventListener('progress', e => {
+            if (!e.lengthComputable) return;
+            const pct = Math.round((e.loaded / e.total) * 100);
+            progressFill.style.width = pct + '%';
+            progressPct.textContent = pct + '%';
+        });
+
+        function restoreButton() {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '업로드';
+            progressEl.hidden = true;
+        }
+
+        xhr.addEventListener('load', () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                showToast('업로드 완료!');
+                closeModal();
+                setTimeout(() => location.reload(), 800);
+            } else {
+                let detail = `업로드에 실패했습니다. (${xhr.status})`;
+                try {
+                    const data = JSON.parse(xhr.responseText);
+                    if (data.detail) detail = data.detail;
+                } catch { /* 본문이 JSON이 아니면 기본 메시지 유지 */ }
+                showError(detail);
+                restoreButton();
+            }
+        });
+
+        xhr.addEventListener('error', () => {
+            showError('서버에 연결할 수 없습니다.');
+            restoreButton();
+        });
+
+        xhr.send(form);
     });
 }
 
