@@ -5,7 +5,7 @@ from ..limiter import limiter
 from ..model import UserLogin, UserSignup
 from ..services import auth
 from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
-from ..data.database_init import SessionDep
+from ..data.postgresql_init import SessionDep
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 

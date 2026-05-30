@@ -4,7 +4,7 @@ from fastapi import Cookie, HTTPException, Response, status
 from jose import JWTError, jwt
 from sqlmodel import Session
 from ..data import raw_data_logic as data
-from ..data.database_init import SessionDep
+from ..data.postgresql_init import SessionDep
 from ..model.user import UserSignup
 from .security import hash_password, verify_password
 

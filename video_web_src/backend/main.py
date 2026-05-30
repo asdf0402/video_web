@@ -10,7 +10,9 @@ from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 from .web.endpoint import router as web_router
 from pathlib import Path
-from .data.database_init import create_db_and_tables
+from .data.postgresql_init import create_db_and_tables
+from .data.mongodb_init import create_indexes
+from .data.minio_init import ensure_bucket
 from .data.exceptions import UserAlreadyExists
 
 log = logging.getLogger(__name__)
@@ -33,6 +35,8 @@ FIELD_LABELS = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
+    await create_indexes()
+    ensure_bucket()
     yield
 
 
