@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>video_web — 데이터베이스 구조</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Spline+Sans+Mono:wght@400;500;600;700&family=Spline+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0d12;
+    --bg-soft: #16151c;
+    --card: #1b1a22;
+    --card-head: #232230;
+    --line: #2e2c3a;
+    --line-soft: #26242f;
+    --text: #ece9f1;
+    --text-dim: #9b97ab;
+    --text-faint: #6a6678;
+
+    --pg: #5b9bd5;
+    --pg-soft: rgba(91,155,213,0.12);
+    --pg-line: rgba(91,155,213,0.55);
+
+    --mongo: #2bd07a;
+    --mongo-soft: rgba(43,208,122,0.12);
+
+    --minio: #f0814f;
+    --minio-soft: rgba(240,129,79,0.12);
+
+    --pk: #e8c468;
+    --fk: #b98ee0;
+    --uniq: #4fc4d6;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Spline Sans', -apple-system, sans-serif;
+    background:
+      radial-gradient(1200px 700px at 85% -5%, rgba(91,155,213,0.08), transparent 60%),
+      radial-gradient(900px 600px at 5% 105%, rgba(240,129,79,0.07), transparent 55%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--text);
+    line-height: 1.55;
+    padding: 0 0 80px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* faint blueprint grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px);
+    background-size: 44px 44px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+
+  /* ── HERO ── */
+  header.hero { padding: 64px 0 36px; }
+  .kicker {
+    font-family: 'Spline Sans Mono', monospace;
+    font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--text-faint); margin-bottom: 18px;
+  }
+  h1 {
+    font-family: 'Syne', sans-serif; font-weight: 800;
+    font-size: clamp(38px, 6vw, 64px); line-height: 0.98;
+    letter-spacing: -1.5px; margin-bottom: 18px;
+  }
+  h1 .accent { color: var(--pg); }
+  .lede {
+    max-width: 620px; font-size: 16px; color: var(--text-dim);
+  }
+  .lede code {
+    font-family: 'Spline Sans Mono', monospace; font-size: 13px;
+    color: var(--text); background: var(--bg-soft);
+    padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line);
+  }
+
+  /* ── STORE LEGEND ── */
+  .legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 40px; }
+  @media (max-width: 760px) { .legend { grid-template-columns: 1fr; } }
+  .legend-card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px 20px; position: relative; overflow: hidden;
+  }
+  .legend-card::before {
+    content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 3px;
+  }
+  .legend-card.pg::before { background: var(--pg); }
+  .legend-card.mongo::before { background: var(--mongo); }
+  .legend-card.minio::before { background: var(--minio); }
+  .legend-tech {
+    font-family: 'Spline Sans Mono', monospace; font-weight: 700;
+    font-size: 15px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px;
+  }
+  .legend-card.pg .legend-tech { color: var(--pg); }
+  .legend-card.mongo .legend-tech { color: var(--mongo); }
+  .legend-card.minio .legend-tech { color: var(--minio); }
+  .legend-role { font-size: 13px; color: var(--text-dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .legend-card.pg .dot { background: var(--pg); }
+  .legend-card.mongo .dot { background: var(--mongo); }
+  .legend-card.minio .dot { background: var(--minio); }
+
+  /* ── SECTION ── */
+  section { margin-top: 72px; }
+  .sec-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; }
+  .sec-num {
+    font-family: 'Spline Sans Mono', monospace; font-size: 13px;
+    color: var(--text-faint); font-weight: 500;
+  }
+  .sec-title {
+    font-family: 'Syne', sans-serif; font-weight: 700;
+    font-size: 28px; letter-spacing: -0.5px;
+  }
+  .sec-title.pg { color: var(--pg); }
+  .sec-title.mongo { color: var(--mongo); }
+  .sec-title.minio { color: var(--minio); }
+  .sec-desc { color: var(--text-dim); font-size: 14px; max-width: 680px; margin-bottom: 28px; }
+  .sec-desc strong { color: var(--text); font-weight: 600; }
+
+  /* ── PG ERD GRID ── */
+  .erd { position: relative; }
+  #pg-connectors {
+    position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible;
+  }
+  .connector { fill: none; stroke: var(--pg-line); stroke-width: 1.5; opacity: 0.7; }
+  .connector-dot { fill: var(--pg); }
+
+  .pg-grid {
+    position: relative; z-index: 2;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px 40px;
+    align-items: start;
+  }
+  @media (max-width: 860px) { .pg-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .pg-grid { grid-template-columns: 1fr; } }
+
+  .table {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+  }
+  .table-head {
+    background: var(--card-head); padding: 11px 15px;
+    font-family: 'Spline Sans Mono', monospace; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; gap: 9px;
+    border-bottom: 1px solid var(--line);
+  }
+  .table-head .ico {
+    width: 7px; height: 7px; border-radius: 2px; background: var(--pg); flex-shrink: 0;
+  }
+  .field {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 15px; font-family: 'Spline Sans Mono', monospace; font-size: 12.5px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .field:last-child { border-bottom: none; }
+  .field .fname { color: var(--text); flex-shrink: 0; }
+  .field .ftype { color: var(--text-faint); font-size: 11px; margin-left: auto; }
+  .badge {
+    font-size: 9.5px; font-weight: 700; letter-spacing: 0.4px;
+    padding: 1px 5px; border-radius: 4px; flex-shrink: 0;
+    font-family: 'Spline Sans Mono', monospace;
+  }
+  .b-pk { background: rgba(232,196,104,0.16); color: var(--pk); }
+  .b-fk { background: rgba(185,142,224,0.16); color: var(--fk); }
+  .b-uq { background: rgba(79,196,214,0.15); color: var(--uniq); }
+  .field.is-fk { cursor: default; }
+  .constraint {
+    padding: 7px 15px; font-family: 'Spline Sans Mono', monospace;
+    font-size: 10.5px; color: var(--uniq); background: rgba(79,196,214,0.05);
+    border-top: 1px solid var(--line-soft);
+  }
+
+  /* ── MONGO COLLECTIONS ── */
+  .mongo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+  @media (max-width: 820px) { .mongo-grid { grid-template-columns: 1fr; } }
+  .coll {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+  }
+  .coll-head {
+    background: var(--card-head); padding: 11px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 9px;
+  }
+  .coll-head .ico { width: 7px; height: 7px; border-radius: 50%; background: var(--mongo); }
+  .coll-name { font-family: 'Spline Sans Mono', monospace; font-weight: 700; font-size: 14px; color: var(--mongo); }
+  .coll-tag { font-size: 10.5px; color: var(--text-faint); margin-left: auto; }
+  .coll-body {
+    padding: 14px 16px; font-family: 'Spline Sans Mono', monospace;
+    font-size: 12px; line-height: 1.7; color: var(--text-dim);
+    white-space: pre; overflow-x: auto;
+  }
+  .coll-body .k { color: var(--text); }
+  .coll-body .s { color: var(--mongo); }
+  .coll-body .n { color: var(--pg); }
+  .coll-body .c { color: var(--text-faint); font-style: italic; }
+  .coll-body .ref { color: var(--fk); }
+
+  /* ── MINIO TREE ── */
+  .minio-box {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 22px 24px; box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+  }
+  .tree-node { position: relative; }
+  .tree-children {
+    margin-left: 20px;
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+    margin-top: 2px;
+  }
+  .tree-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 8px;
+    transition: background 0.12s;
+  }
+  .tree-row:hover { background: var(--line-soft); }
+  .tree-icon { font-size: 15px; flex-shrink: 0; }
+  .tree-label {
+    font-family: 'Spline Sans Mono', monospace; font-size: 13px; flex-shrink: 0;
+  }
+  .tree-label.bucket { color: var(--minio); font-weight: 700; font-size: 15px; }
+  .tree-label.tdir  { color: var(--text); font-weight: 600; }
+  .tree-label.tvar  { color: var(--fk); }
+  .tree-label.tfile { color: var(--text-dim); }
+  .tree-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+    background: var(--minio-soft); color: var(--minio); flex-shrink: 0;
+    font-family: 'Spline Sans Mono', monospace;
+  }
+  .var-badge { background: rgba(185,142,224,0.15); color: var(--fk); }
+  .tree-note {
+    font-size: 12px; color: var(--text-faint);
+    font-family: 'Spline Sans', sans-serif;
+  }
+
+  /* ── CAVEAT ── */
+  .caveat {
+    margin-top: 56px; background: var(--bg-soft); border: 1px solid var(--line);
+    border-left: 3px solid var(--minio); border-radius: 12px; padding: 22px 26px;
+  }
+  .caveat h3 {
+    font-family: 'Syne', sans-serif; font-size: 18px; margin-bottom: 10px; color: var(--text);
+  }
+  .caveat p { font-size: 14px; color: var(--text-dim); }
+  .caveat code {
+    font-family: 'Spline Sans Mono', monospace; font-size: 12.5px; color: var(--minio);
+    background: var(--minio-soft); padding: 1px 6px; border-radius: 5px;
+  }
+
+  footer {
+    margin-top: 60px; text-align: center; color: var(--text-faint);
+    font-family: 'Spline Sans Mono', monospace; font-size: 11.5px; letter-spacing: 0.5px;
+  }
+
+  /* entrance */
+  .reveal { opacity: 0; transform: translateY(14px); animation: rise 0.6s cubic-bezier(0.2,0.7,0.2,1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker reveal" style="animation-delay:.02s">Polyglot Persistence · Database Blueprint</div>
+    <h1 class="reveal" style="animation-delay:.06s"><span class="accent">video_web</span><br>데이터베이스 구조</h1>
+    <p class="lede reveal" style="animation-delay:.12s">
+      세 저장소가 각자 가장 잘하는 일을 맡습니다.
+      관계와 무결성은 <code>PostgreSQL</code>, 유연하게 변하는 문서는 <code>MongoDB</code>,
+      실제 파일은 <code>MinIO</code>. 추천 시스템(recommend_profiles)을 사용자가 직접 제어하도록 설계한 것이 이 구조의 핵심입니다.
+    </p>
+
+    <div class="legend">
+      <div class="legend-card pg reveal" style="animation-delay:.18s">
+        <div class="legend-tech"><span class="dot"></span>PostgreSQL</div>
+        <div class="legend-role">FK 관계 · UNIQUE 제약 · 인증. ACID 트랜잭션이 필요한 핵심 데이터.</div>
+      </div>
+      <div class="legend-card mongo reveal" style="animation-delay:.24s">
+        <div class="legend-tech"><span class="dot"></span>MongoDB</div>
+        <div class="legend-role">중첩 문서 · 자유로운 스키마. 구조가 자주 바뀌는 댓글·추천·피드백.</div>
+      </div>
+      <div class="legend-card minio reveal" style="animation-delay:.30s">
+        <div class="legend-tech"><span class="dot"></span>MinIO</div>
+        <div class="legend-role">영상·썸네일·아바타. DB에는 경로(object key)만 저장.</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ════════ POSTGRESQL ════════ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2 class="sec-title pg">PostgreSQL — 관계형 코어</h2>
+    </div>
+    <p class="sec-desc">
+      <span class="b-pk badge">PK</span> 기본키 ·
+      <span class="b-fk badge">FK</span> 외래키(다른 테이블 참조) ·
+      <span class="b-uq badge">UQ</span> 유일 제약.
+      선은 외래키가 어느 테이블을 가리키는지 보여줍니다.
+    </p>
+
+    <div class="erd">
+      <svg id="pg-connectors"></svg>
+      <div class="pg-grid" id="pg-grid">
+
+        <div class="table" id="t-user">
+          <div class="table-head"><span class="ico"></span>User</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">password</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">name</span><span class="ftype">str</span></div>
+          <div class="field"><span class="badge b-uq">UQ</span><span class="fname">email</span><span class="ftype">str</span></div>
+        </div>
+
+        <div class="table" id="t-channel">
+          <div class="table-head"><span class="ico"></span>Channel</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-user"><span class="badge b-fk">FK</span><span class="badge b-uq">UQ</span><span class="fname">owner_id</span><span class="ftype">→ User</span></div>
+          <div class="field"><span class="fname">name</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">description</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">created_at</span><span class="ftype">ts</span></div>
+          <div class="constraint">UNIQUE(owner_id) → 1 유저 = 1 채널</div>
+        </div>
+
+        <div class="table" id="t-category">
+          <div class="table-head"><span class="ico"></span>Category</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field"><span class="badge b-uq">UQ</span><span class="fname">name</span><span class="ftype">str</span></div>
+        </div>
+
+        <div class="table" id="t-video">
+          <div class="table-head"><span class="ico"></span>Video</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-channel"><span class="badge b-fk">FK</span><span class="fname">channel_id</span><span class="ftype">→ Channel</span></div>
+          <div class="field is-fk" data-fk-target="t-category"><span class="badge b-fk">FK</span><span class="fname">category_id</span><span class="ftype">→ Category</span></div>
+          <div class="field"><span class="fname">title</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">minio_key</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">duration_sec</span><span class="ftype">int</span></div>
+          <div class="field"><span class="fname">view_count</span><span class="ftype">int</span></div>
+          <div class="field"><span class="fname">uploaded_at</span><span class="ftype">ts</span></div>
+        </div>
+
+        <div class="table" id="t-subscription">
+          <div class="table-head"><span class="ico"></span>Subscription</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-user"><span class="badge b-fk">FK</span><span class="fname">user_id</span><span class="ftype">→ User</span></div>
+          <div class="field is-fk" data-fk-target="t-channel"><span class="badge b-fk">FK</span><span class="fname">channel_id</span><span class="ftype">→ Channel</span></div>
+          <div class="field"><span class="fname">created_at</span><span class="ftype">ts</span></div>
+          <div class="constraint">UNIQUE(user_id, channel_id)</div>
+        </div>
+
+        <div class="table" id="t-playlist">
+          <div class="table-head"><span class="ico"></span>Playlist</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-user"><span class="badge b-fk">FK</span><span class="fname">user_id</span><span class="ftype">→ User</span></div>
+          <div class="field"><span class="fname">name</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">is_public</span><span class="ftype">bool</span></div>
+        </div>
+
+        <div class="table" id="t-videolike">
+          <div class="table-head"><span class="ico"></span>VideoLike</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-user"><span class="badge b-fk">FK</span><span class="fname">user_id</span><span class="ftype">→ User</span></div>
+          <div class="field is-fk" data-fk-target="t-video"><span class="badge b-fk">FK</span><span class="fname">video_id</span><span class="ftype">→ Video</span></div>
+          <div class="field"><span class="fname">is_like</span><span class="ftype">bool</span></div>
+          <div class="constraint">UNIQUE(user_id, video_id)</div>
+        </div>
+
+        <div class="table" id="t-playlistvideo">
+          <div class="table-head"><span class="ico"></span>PlaylistVideo</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-playlist"><span class="badge b-fk">FK</span><span class="fname">playlist_id</span><span class="ftype">→ Playlist</span></div>
+          <div class="field is-fk" data-fk-target="t-video"><span class="badge b-fk">FK</span><span class="fname">video_id</span><span class="ftype">→ Video</span></div>
+          <div class="field"><span class="fname">sort_order</span><span class="ftype">int</span></div>
+          <div class="constraint">UNIQUE(playlist_id, video_id)</div>
+        </div>
+
+        <div class="table" id="t-recommendprofile">
+          <div class="table-head"><span class="ico"></span>RecommendProfile ★</div>
+          <div class="field"><span class="badge b-pk">PK</span><span class="fname">id</span><span class="ftype">int</span></div>
+          <div class="field is-fk" data-fk-target="t-user"><span class="badge b-fk">FK</span><span class="fname">user_id</span><span class="ftype">→ User</span></div>
+          <div class="field"><span class="fname">name</span><span class="ftype">str</span></div>
+          <div class="field"><span class="fname">is_active</span><span class="ftype">bool</span></div>
+          <div class="field"><span class="fname">created_at</span><span class="ftype">ts</span></div>
+        </div>
+
+        <div class="table" id="t-categoryweight">
+          <div class="table-head"><span class="ico"></span>CategoryWeight</div>
+          <div class="field is-fk" data-fk-target="t-recommendprofile"><span class="badge b-pk">PK</span><span class="badge b-fk">FK</span><span class="fname">profile_id</span><span class="ftype">→ RecommendProfile</span></div>
+          <div class="field is-fk" data-fk-target="t-category"><span class="badge b-pk">PK</span><span class="badge b-fk">FK</span><span class="fname">category_id</span><span class="ftype">→ Category</span></div>
+          <div class="field"><span class="fname">weight</span><span class="ftype">float</span></div>
+          <div class="constraint">복합 PK(profile_id, category_id)</div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════ MONGODB ════════ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2 class="sec-title mongo">MongoDB — 유연한 문서</h2>
+    </div>
+    <p class="sec-desc">
+      <strong>video_id · user_id</strong>는 PostgreSQL의 ID를 참조하지만 DB 레벨 FK 제약은 없습니다.
+      참조 무결성은 <strong>서비스 레이어(FastAPI)</strong>에서 직접 관리해야 합니다.
+    </p>
+
+    <div class="mongo-grid">
+
+      <div class="coll">
+        <div class="coll-head"><span class="ico"></span><span class="coll-name">comments</span><span class="coll-tag">댓글 + 대댓글</span></div>
+<div class="coll-body">{
+  <span class="k">_id</span>: ObjectId,
+  <span class="k">video_id</span>: <span class="ref">int</span>   <span class="c">// → PG Video.id</span>
+  <span class="k">user_id</span>: <span class="ref">str</span>    <span class="c">// → PG User.id</span>
+  <span class="k">content</span>: <span class="s">str</span>,
+  <span class="k">replies</span>: [        <span class="c">// 대댓글 중첩</span>
+    { user_id, content, created_at }
+  ],
+  <span class="k">created_at</span>: ISODate
+}</div>
+      </div>
+
+      <div class="coll">
+        <div class="coll-head"><span class="ico"></span><span class="coll-name">watch_history</span><span class="coll-tag">시청 기록</span></div>
+<div class="coll-body">{
+  <span class="k">_id</span>: ObjectId,
+  <span class="k">user_id</span>: <span class="ref">str</span>,
+  <span class="k">video_id</span>: <span class="ref">int</span>,
+  <span class="k">progress_sec</span>: <span class="n">184</span>,   <span class="c">// 어디까지 봤나</span>
+  <span class="k">watched_at</span>: ISODate
+}</div>
+      </div>
+
+      <div class="coll">
+        <div class="coll-head"><span class="ico"></span><span class="coll-name">user_feedback</span><span class="coll-tag">피드백 신호</span></div>
+<div class="coll-body">{
+  <span class="k">_id</span>: ObjectId,
+  <span class="k">user_id</span>: <span class="ref">str</span>,
+  <span class="k">video_id</span>: <span class="ref">int</span>,
+  <span class="k">feedback_type</span>: <span class="s">"not_interested"</span>
+                 <span class="c">// 또는 "show_more"</span>
+  <span class="k">created_at</span>: ISODate
+}</div>
+      </div>
+
+      <div class="coll">
+        <div class="coll-head"><span class="ico"></span><span class="coll-name">channel_posts</span><span class="coll-tag">채널 게시판</span></div>
+<div class="coll-body">{
+  <span class="k">_id</span>: ObjectId,
+  <span class="k">channel_id</span>: <span class="ref">int</span>,  <span class="c">// → PG Channel.id</span>
+  <span class="k">content</span>: <span class="s">str</span>,
+  <span class="k">likes</span>: <span class="n">42</span>,
+  <span class="k">comment_count</span>: <span class="n">8</span>,
+  <span class="k">created_at</span>: ISODate
+}</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ════════ MINIO ════════ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2 class="sec-title minio">MinIO — Object Storage</h2>
+    </div>
+    <p class="sec-desc">
+      엔티티(<strong>video_id</strong>) 기준으로 파일을 묶습니다. 영상 삭제 = prefix 하나 삭제.
+      새 파일 타입(자막·미리보기)이 추가돼도 같은 폴더에 자연스럽게 들어갑니다.
+    </p>
+
+    <div class="minio-box">
+      <div class="tree-node">
+        <div class="tree-row">
+          <span class="tree-icon">🪣</span>
+          <span class="tree-label bucket">media</span>
+          <span class="tree-badge">버킷</span>
+          <span class="tree-note">버킷 하나로 전부 관리</span>
+        </div>
+        <div class="tree-children">
+
+          <div class="tree-node">
+            <div class="tree-row">
+              <span class="tree-icon">📁</span>
+              <span class="tree-label tdir">videos/</span>
+              <span class="tree-note">영상 관련 파일 전체</span>
+            </div>
+            <div class="tree-children">
+
+              <div class="tree-node">
+                <div class="tree-row">
+                  <span class="tree-icon">📂</span>
+                  <span class="tree-label tvar">{video_id}/</span>
+                  <span class="tree-badge var-badge">엔티티 기준</span>
+                  <span class="tree-note">영상 삭제 = 이 폴더 하나 삭제</span>
+                </div>
+                <div class="tree-children">
+
+                  <div class="tree-node">
+                    <div class="tree-row">
+                      <span class="tree-icon">🎬</span>
+                      <span class="tree-label tfile">original.mp4</span>
+                      <span class="tree-note">원본 업로드 파일</span>
+                    </div>
+                  </div>
+
+                  <div class="tree-node">
+                    <div class="tree-row">
+                      <span class="tree-icon">🖼️</span>
+                      <span class="tree-label tfile">thumbnail.jpg</span>
+                      <span class="tree-note">썸네일</span>
+                    </div>
+                  </div>
+
+                  <div class="tree-node">
+                    <div class="tree-row">
+                      <span class="tree-icon">📹</span>
+                      <span class="tree-label tfile">480p.mp4</span>
+                      <span class="tree-note">트랜스코딩 버전</span>
+                    </div>
+                  </div>
+
+                  <div class="tree-node">
+                    <div class="tree-row">
+                      <span class="tree-icon">📹</span>
+                      <span class="tree-label tfile">720p.mp4</span>
+                      <span class="tree-note">트랜스코딩 버전</span>
+                    </div>
+                  </div>
+
+                  <div class="tree-node">
+                    <div class="tree-row">
+                      <span class="tree-icon">📁</span>
+                      <span class="tree-label tdir">subtitles/</span>
+                      <span class="tree-note">다국어 자막 파일들</span>
+                    </div>
+                    <div class="tree-children">
+                      <div class="tree-node">
+                        <div class="tree-row">
+                          <span class="tree-icon">📄</span>
+                          <span class="tree-label tfile">ko.vtt</span>
+                          <span class="tree-note">한국어 자막 (WebVTT)</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tree-node">
+            <div class="tree-row">
+              <span class="tree-icon">📁</span>
+              <span class="tree-label tdir">avatars/</span>
+              <span class="tree-note">생명주기가 달라 분리 (User와 연결)</span>
+            </div>
+            <div class="tree-children">
+              <div class="tree-node">
+                <div class="tree-row">
+                  <span class="tree-icon">🖼️</span>
+                  <span class="tree-label"><span class="tvar">{user_id}</span><span class="tfile">.jpg</span></span>
+                  <span class="tree-note">프로필 사진</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════ CAVEAT ════════ -->
+  <div class="caveat">
+    <h3>⚠ 가장 신경 써야 할 부분 — 저장소 간 정합성</h3>
+    <p>
+      PostgreSQL에서 <code>Video</code>를 삭제할 때, DB가 자동으로 막아주지 않는 두 가지를 직접 처리해야 합니다.
+      ① MongoDB의 <code>comments</code> · <code>watch_history</code> · <code>user_feedback</code> 중 그 영상을 참조하는 문서 삭제,
+      ② MinIO의 <code>media/videos/{video_id}/</code> prefix 전체 삭제.
+      이 "삭제 캐스케이드"를 FastAPI 서비스 레이어에서 하나의 함수로 묶어두면 누락을 막을 수 있습니다.
+    </p>
+  </div>
+
+  <footer>video_web · PostgreSQL + MongoDB + MinIO · generated as a design reference</footer>
+
+</div>
+
+<script>
+  function drawConnectors() {
+    const svg = document.getElementById('pg-connectors');
+    const container = document.getElementById('pg-grid');
+    if (!svg || !container) return;
+    const rect = container.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    svg.style.width = rect.width + 'px';
+    svg.style.height = rect.height + 'px';
+    svg.innerHTML = '';
+
+    const NS = 'http://www.w3.org/2000/svg';
+
+    document.querySelectorAll('[data-fk-target]').forEach(fkRow => {
+      const target = document.getElementById(fkRow.getAttribute('data-fk-target'));
+      if (!target) return;
+
+      const f = fkRow.getBoundingClientRect();
+      const t = target.getBoundingClientRect();
+
+      const fCx = f.left + f.width / 2;
+      const tCx = t.left + t.width / 2;
+      const startRight = fCx < tCx;
+
+      const sx = (startRight ? f.right : f.left) - rect.left;
+      const sy = f.top + f.height / 2 - rect.top;
+      const ex = (startRight ? t.left : t.right) - rect.left;
+      const ey = t.top + 22 - rect.top; // align near target header
+
+      const dx = Math.max(40, Math.abs(ex - sx) * 0.45);
+      const c1x = startRight ? sx + dx : sx - dx;
+      const c2x = startRight ? ex - dx : ex + dx;
+
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ey}, ${ex} ${ey}`);
+      path.setAttribute('class', 'connector');
+      svg.appendChild(path);
+
+      [[sx, sy], [ex, ey]].forEach(([cx, cy]) => {
+        const dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+        dot.setAttribute('r', 3); dot.setAttribute('class', 'connector-dot');
+        svg.appendChild(dot);
+      });
+    });
+  }
+
+  let raf;
+  function scheduleDraw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawConnectors); }
+
+  window.addEventListener('load', () => setTimeout(drawConnectors, 100));
+  window.addEventListener('resize', scheduleDraw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(drawConnectors, 50));
+</script>
+</body>
+</html>

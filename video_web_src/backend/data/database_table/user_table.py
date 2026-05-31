@@ -6,3 +6,4 @@ class User(SQLModel, table=True):
     password: str
     name: str
     email: str = Field(unique=True)
+    avatar_url: str | None = Field(default=None)

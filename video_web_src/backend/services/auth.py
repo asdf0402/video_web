@@ -1,11 +1,12 @@
 import os
 from datetime import datetime, timedelta, timezone
-from fastapi import Cookie, HTTPException, Response, status
+from fastapi import BackgroundTasks, Cookie, HTTPException, Response, status
 from jose import JWTError, jwt
 from sqlmodel import Session
-from ..data import raw_data_logic as data
+from ..data import postgresql_logic as data
 from ..data.postgresql_init import SessionDep
 from ..model.user import UserSignup
+from .avatar import upload_avatar_bg
 from .security import hash_password, verify_password
 
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -108,5 +109,7 @@ def login(session: Session, user_data, response: Response) -> dict:
     return {"message": "로그인 성공", "username": user.id}
 
 
-def register_user(session: Session, new: UserSignup) -> dict:
-    return data.create_user(session, new, hash_password(new.password))
+def register_user(session: Session, new: UserSignup, background_tasks: BackgroundTasks) -> dict:
+    result = data.create_user(session, new, hash_password(new.password))
+    background_tasks.add_task(upload_avatar_bg, new.username, new.name)
+    return result

@@ -1,0 +1,144 @@
+/* ── 공용 인증 UI (auth.js와 함께 사용) ─────────────────────────── */
+/* 페이지마다 디자인 토큰 정의 여부가 달라, var()에 폴백 값을 둔다. */
+
+.auth-btn {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--color-border-strong, #ddd);
+    border-radius: 16px;
+    background: #fff;
+    color: var(--color-text, #111);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.auth-btn:hover {
+    background: var(--color-surface, #f5f5f5);
+}
+
+.auth-btn.avatar-mode {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--color-border-strong, #ddd);
+    overflow: hidden;
+    background: var(--color-surface, #f5f5f5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.auth-btn.avatar-mode img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* ── 유저 드롭다운 메뉴 ──────────────────────────────────────── */
+#user-menu {
+    position: fixed;
+    top: calc(var(--header-h, 56px) + 6px);
+    right: 16px;
+    z-index: 150;
+    background: #fff;
+    border: 1px solid var(--color-border, #ebebeb);
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+    min-width: 210px;
+    padding: 8px 0;
+    animation: menu-in 0.15s ease;
+}
+
+@keyframes menu-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.user-menu-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px 12px;
+}
+
+.user-menu-avatar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2px solid var(--color-border-strong, #ddd);
+    background: var(--color-surface, #f5f5f5);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.user-menu-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.user-menu-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.user-menu-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text, #111);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-menu-email {
+    font-size: 12px;
+    color: var(--color-muted, #6b6b6b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-menu-divider {
+    border: none;
+    border-top: 1px solid var(--color-border, #ebebeb);
+    margin: 4px 0;
+}
+
+.user-menu-item {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    background: none;
+    border: none;
+    text-align: left;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--color-text, #111);
+    cursor: pointer;
+}
+
+.user-menu-item:hover {
+    background: var(--color-surface, #f5f5f5);
+}
+
+.user-menu-item--danger {
+    color: var(--color-down, #e03e2d);
+}

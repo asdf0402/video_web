@@ -9,7 +9,7 @@
 - **투명한 추천 근거**: 각 영상이 왜 추천되었는지 사용자가 확인할 수 있음
 - **사용자 주도 피드 제어**: 카테고리/채널/키워드별 가중치를 직접 조정
 - **피드백 반영**: "관심 없음", "더 보기" 등의 신호가 즉시 추천에 반영
-- **알고리즘 프로파일**: 여러 추천 설정을 저장하고 상황에 따라 전환
+- **알고리즘 프로파일**: 여러            추천 설정을 저장하고 상황에 따라 전환
 
 ## 기술 스택
 
@@ -19,5 +19,5 @@ Python 3.13 + FastAPI 백엔드, 순수 HTML/CSS/JS 프론트엔드 (번들러 �
 
 ```bash
 source .video_web/bin/activate
-uvicorn video_web_src.backend.main:app --reload
+uvicorn video_web_src.backend.main:app
 ```

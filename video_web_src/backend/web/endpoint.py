@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Cookie, Depends, File, Form, Query, Request, UploadFile
+from typing import Annotated
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pathlib import Path
 from ..limiter import limiter
-from ..model import UserLogin, UserSignup
+from ..model import UserLogin, UserSignup, VideoUploadForm
 from ..services import auth
-from ..services.auth import get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
+from ..services import video as video_service
+from ..services.auth import ACCESS_TOKEN_EXPIRE_MINUTES, get_current_user
 from ..data.postgresql_init import SessionDep
+from ..data.minio_logic import get_avatar_url
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
@@ -20,26 +23,6 @@ async def get_home():
 @router.get("/channel")
 async def get_channel(id: str = Query(default="")):
     return FileResponse(FRONTEND_DIR / "channel.html")
-
-
-@router.post("/channel/upload", status_code=202)
-async def upload_video(
-    file: UploadFile = File(...),
-    title: str = Form(...),
-    description: str = Form(default=""),
-    visibility: str = Form(default="public"),
-    channel: str = Form(default=""),
-    thumbnail: UploadFile | None = File(default=None),
-    current_user=Depends(get_current_user),
-):
-    # TODO: 업로드된 파일을 스토리지(MinIO)에 저장하고 동영상 DB 레코드를 생성한다.
-    return {
-        "message": "업로드 요청을 받았습니다.",
-        "title": title,
-        "filename": file.filename,
-        "visibility": visibility,
-        "channel": channel,
-    }
 
 
 @router.get("/player")
@@ -76,10 +59,24 @@ async def logout(response: Response):
 
 
 @router.post("/sign-in")
-async def create_user(user: UserSignup, session: SessionDep):
-    return auth.register_user(session, user)
+async def create_user(user: UserSignup, session: SessionDep, background_tasks: BackgroundTasks):
+    return auth.register_user(session, user, background_tasks)
 
 
 @router.get("/me")
-async def get_me(current_user=Depends(get_current_user)):
-    return {"username": current_user.id, "email": current_user.email, "name": current_user.name}
+async def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
+    current_user = auth.get_current_user(session, token)
+    avatar = get_avatar_url(current_user.avatar_url) if current_user.avatar_url else None
+    return {"username": current_user.id, "email": current_user.email, "name": current_user.name, "avatar_url": avatar}
+
+
+
+#-----------------------비디오 업로드--------------------#
+
+@router.post("/channel/upload", status_code=201)
+async def upload_video(
+    form: Annotated[VideoUploadForm, Depends()],
+    session: SessionDep,
+    current_user=Depends(get_current_user),
+):
+    return video_service.create_video_upload(session, current_user, form)

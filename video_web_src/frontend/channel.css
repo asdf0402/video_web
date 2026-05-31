@@ -63,28 +63,6 @@ header {
     z-index: 100;
 }
 
-.auth-btn {
-    position: absolute;
-    right: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 32px;
-    padding: 0 14px;
-    border: 1px solid var(--color-border-strong);
-    border-radius: 16px;
-    background: #fff;
-    color: var(--color-text);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.auth-btn:hover {
-    background: var(--color-surface);
-}
-
 #search-bar {
     width: 100%;
     max-width: 600px;

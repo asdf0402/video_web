@@ -72,36 +72,5 @@ document.querySelector('.category').addEventListener('click', () => {
     // TODO: open category filter panel
 });
 
-// ── Auth ───────────────────────────────────────────────────────
-const authBtn = document.getElementById('auth-btn');
-let currentUser = null;
-
-async function fetchMe() {
-    const res = await fetch('/me');
-    return res.ok ? res.json() : null;
-}
-
-async function loadAuthState() {
-    let me = await fetchMe();
-    if (!me) {
-        const r = await fetch('/refresh', { method: 'POST' });
-        if (r.ok) me = await fetchMe();
-    }
-    currentUser = me;
-    authBtn.textContent = me ? `로그아웃 (${me.username})` : '로그인';
-    authBtn.hidden = false;
-}
-
-authBtn.addEventListener('click', async () => {
-    if (currentUser) {
-        await fetch('/logout', { method: 'POST' });
-        location.reload();
-    } else {
-        location.href = '/login-page';
-    }
-});
-
-loadAuthState();
-
 // ── Boot ───────────────────────────────────────────────────────
 loadMore();
