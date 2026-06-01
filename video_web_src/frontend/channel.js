@@ -91,15 +91,21 @@ function playlistCard(p) {
     </div>`;
 }
 
+const STATUS_BADGES = {
+    processing: '<span class="manage-status processing">처리 중</span>',
+    failed: '<span class="manage-status failed">변환 실패</span>',
+};
+
 function manageRow(v) {
     const date = v.uploaded_at
         ? new Date(v.uploaded_at).toLocaleDateString('ko-KR')
         : '';
+    const badge = STATUS_BADGES[v.status] || '';
     return `
     <div class="manage-video-row">
         <div class="manage-thumb"></div>
         <div class="manage-video-info">
-            <div class="manage-video-title">${esc(v.title)}</div>
+            <div class="manage-video-title">${esc(v.title)}${badge}</div>
             <div class="manage-video-meta">${esc(date)} 업로드</div>
         </div>
         <div class="manage-video-stats">
@@ -360,7 +366,7 @@ function setupUpload() {
 
         xhr.addEventListener('load', () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-                showToast('업로드 완료!');
+                showToast('업로드 접수됨, 처리 중입니다.');
                 closeModal();
                 setTimeout(() => location.reload(), 800);
             } else {

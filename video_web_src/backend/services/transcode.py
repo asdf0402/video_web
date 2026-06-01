@@ -5,6 +5,7 @@
 """
 import json
 import logging
+import os
 import subprocess
 
 log = logging.getLogger(__name__)
@@ -12,13 +13,23 @@ log = logging.getLogger(__name__)
 # 표준 화질 사다리(세로 픽셀, 높은 순). 원본보다 큰 화질은 만들지 않는다(업스케일 방지).
 RESOLUTION_LADDER = [1080, 720, 480, 360]
 
+# 깨진 파일이 인코더를 무한 대기시키지 않도록 timeout을 둔다(초). .env로 조정 가능.
+FFMPEG_TIMEOUT_SEC = int(os.getenv("FFMPEG_TIMEOUT_SEC", "1800"))
+FFPROBE_TIMEOUT_SEC = int(os.getenv("FFPROBE_TIMEOUT_SEC", "60"))
+
 
 class TranscodeError(RuntimeError):
-    """ffmpeg/ffprobe가 0이 아닌 코드로 종료했을 때 발생."""
+    """ffmpeg/ffprobe가 0이 아닌 코드로 종료했거나 timeout으로 중단됐을 때 발생."""
 
 
-def _run(cmd: list[str]) -> subprocess.CompletedProcess:
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+def _run(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    try:
+        # subprocess.run은 timeout 시 자식 프로세스를 kill 후 TimeoutExpired를 던지므로
+        # 좀비/워커 영구 점유가 남지 않는다.
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        log.error("명령 timeout(%ds): %s", timeout, " ".join(cmd))
+        raise TranscodeError(f"명령이 {timeout}초 안에 끝나지 않아 중단했습니다.")
     if proc.returncode != 0:
         log.error("명령 실패: %s\n%s", " ".join(cmd), proc.stderr[-2000:])
         raise TranscodeError(proc.stderr[-500:])
@@ -33,7 +44,7 @@ def probe(src_path: str) -> tuple[int, int]:
         "-show_entries", "stream=height",
         "-show_entries", "format=duration",
         "-of", "json", src_path,
-    ])
+    ], timeout=FFPROBE_TIMEOUT_SEC)
     data = json.loads(proc.stdout)
     height = int(data["streams"][0]["height"])
     duration = int(float(data.get("format", {}).get("duration", 0) or 0))
@@ -55,7 +66,7 @@ def transcode(src_path: str, height: int, out_path: str) -> None:
         "-c:a", "aac", "-b:a", "128k",
         "-movflags", "+faststart",
         out_path,
-    ])
+    ], timeout=FFMPEG_TIMEOUT_SEC)
 
 
 def extract_thumbnail(src_path: str, out_path: str, at_sec: float = 1.0) -> None:
@@ -64,4 +75,4 @@ def extract_thumbnail(src_path: str, out_path: str, at_sec: float = 1.0) -> None
         "ffmpeg", "-y", "-ss", str(max(0.0, at_sec)), "-i", src_path,
         "-frames:v", "1", "-vf", "scale=-2:480", "-q:v", "3",
         out_path,
-    ])
+    ], timeout=FFMPEG_TIMEOUT_SEC)

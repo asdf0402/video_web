@@ -591,6 +591,23 @@ body.channel-mode main { margin-top: 0; }
     color: var(--color-muted);
     margin-top: 3px;
 }
+.manage-status {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    vertical-align: middle;
+}
+.manage-status.processing {
+    background: #fff3cd;
+    color: #8a6d00;
+}
+.manage-status.failed {
+    background: #fde2e1;
+    color: #b42318;
+}
 .manage-video-stats {
     display: flex;
     gap: 16px;

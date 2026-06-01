@@ -39,29 +39,29 @@ async def get_login():
 #-------------------로그인 및 회원가입---------------#
 @router.post("/login")
 @limiter.limit("10/minute")
-async def login_account(request: Request, user: UserLogin, session: SessionDep, response: Response):
+def login_account(request: Request, user: UserLogin, session: SessionDep, response: Response):
     return auth.login(session, user, response)
 
 
 @router.post("/refresh")
-async def refresh(response: Response, refresh_token: str | None = Cookie(default=None)):
+def refresh(response: Response, refresh_token: str | None = Cookie(default=None)):
     return auth.refresh_access_token(refresh_token, response)
 
 
 @router.post("/logout")
-async def logout(response: Response):
+def logout(response: Response):
     response.delete_cookie("access_token")
     response.delete_cookie("refresh_token", path="/refresh")
     return {"message": "로그아웃 성공"}
 
 
 @router.post("/sign-in")
-async def create_user(user: UserSignup, session: SessionDep, background_tasks: BackgroundTasks):
+def create_user(user: UserSignup, session: SessionDep, background_tasks: BackgroundTasks):
     return auth.register_user(session, user, background_tasks)
 
 
 @router.get("/me")
-async def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
+def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
     current_user = auth.get_current_user(session, token)
     avatar = minio.get_avatar_url(current_user.avatar_url) if current_user.avatar_url else None
     channel = postgresql.get_channel_by_owner_id(session, current_user.id)
@@ -78,7 +78,7 @@ async def get_me(session: SessionDep, token: str = Cookie(None, alias="access_to
 #-----------------------채널--------------------#
 
 @router.post("/channel", status_code=201)
-async def create_channel(
+def create_channel(
     form: Annotated[ChannelCreateForm, Depends()],
     session: SessionDep,
     current_user=Depends(auth.get_current_user),
@@ -87,7 +87,7 @@ async def create_channel(
 
 
 @router.get("/channel/{channel_id}")
-async def get_channel(
+def get_channel(
     channel_id: str,
     request: Request,
     session: SessionDep,
@@ -106,7 +106,7 @@ async def get_channel(
 
 
 @router.get("/videos")
-async def get_videos(session: SessionDep, page: int = 1):
+def get_videos(session: SessionDep, page: int = 1):
     videos, channel_names, total = postgresql.get_public_videos_page(session, page)
     return {
         "videos": [
@@ -126,20 +126,45 @@ async def get_videos(session: SessionDep, page: int = 1):
 
 
 @router.get("/video/{video_id}")
-async def get_video_playback(
+def get_video_playback(
     video_id: str,
     session: SessionDep,
+    background_tasks: BackgroundTasks,
     current_user=Depends(auth.get_current_user_optional),
 ):
-    return service_logic.get_playback_data(session, video_id, current_user)
+    data = service_logic.get_playback_data(session, video_id, current_user)
+    # 조회수 증가는 응답 경로에서 분리해 원자적 UPDATE로 집계한다.
+    # (재생 가능한 ready 영상만 집계 — 처리중/실패 영상은 제외)
+    if data.get("status") == "ready":
+        background_tasks.add_task(postgresql.increment_view_count, video_id)
+    return data
+
+
+@router.delete("/video/{video_id}", status_code=204)
+async def delete_video(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    # MongoDB 정리(await)를 포함하므로 이 라우트는 async로 둔다.
+    await service_logic.delete_video_owned(session, video_id, current_user)
+    return Response(status_code=204)
 
 
 #-----------------------비디오 업로드--------------------#
 
-@router.post("/channel/upload", status_code=201)
-async def upload_video(
+@router.post("/channel/upload", status_code=202)
+def upload_video(
+    request: Request,
     form: Annotated[VideoUploadForm, Depends()],
     session: SessionDep,
+    background_tasks: BackgroundTasks,
     current_user=Depends(auth.get_current_user),
 ):
-    return video_service.create_video_upload(session, current_user, form)
+    # 동기(def) 라우트 → FastAPI가 스레드풀에서 실행하므로, 원본의 동기 MinIO 저장도
+    # 이벤트 루프를 막지 않는다. 트랜스코딩은 응답 후 백그라운드에서 수행한다.
+    cl = request.headers.get("content-length")
+    content_length = int(cl) if cl and cl.isdigit() else None
+    result = video_service.create_video_upload(session, current_user, form, content_length)
+    background_tasks.add_task(video_service.process_video, result["id"])
+    return result

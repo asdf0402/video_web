@@ -131,7 +131,14 @@ const btnQuality = document.getElementById('btn-quality');
 const qualityLabel = document.getElementById('quality-label');
 const qualityMenu = document.getElementById('quality-menu');
 
+// presigned URL 만료(403) 시 새 URL로 재개하기 위한 현재 재생 상태.
+let currentVideoId = null;
+let currentResolution = null;
+let isRefreshing = false;
+let lastRefreshAt = 0;
+
 function switchQuality(url, resolution) {
+    currentResolution = resolution;
     // 현재 재생 위치와 상태를 보존한 뒤 소스를 교체하고 복원한다.
     const time = video.currentTime;
     const wasPlaying = !video.paused;
@@ -206,6 +213,7 @@ async function loadVideo() {
         showError('영상을 찾을 수 없습니다.');
         return;
     }
+    currentVideoId = id;
     try {
         const res = await fetch(`/video/${encodeURIComponent(id)}`);
         if (!res.ok) {
@@ -222,6 +230,7 @@ async function loadVideo() {
             showError('재생할 수 있는 영상이 없습니다.');
             return;
         }
+        currentResolution = initial ? initial.resolution : null;
         video.src = startUrl;
         video.load();
         buildQualityMenu(qualities, initial ? initial.resolution : null);
@@ -230,5 +239,46 @@ async function loadVideo() {
         showError('영상을 불러오지 못했습니다.');
     }
 }
+
+// presigned URL 만료 등으로 소스 로드가 실패(403)하면 새 URL을 받아
+// 같은 화질·재생위치·재생상태로 재개한다.
+async function refreshAndResume() {
+    if (isRefreshing || !currentVideoId) return;
+    // 같은 오류로 error 이벤트가 연쇄 발생할 수 있어 짧은 쿨다운으로 루프를 막는다.
+    const now = Date.now();
+    if (now - lastRefreshAt < 3000) return;
+    lastRefreshAt = now;
+    isRefreshing = true;
+    const time = video.currentTime;
+    const wasPlaying = !video.paused;
+    try {
+        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const qualities = data.qualities || [];
+        let url = null;
+        if (currentResolution != null) {
+            const match = qualities.find((q) => q.resolution === currentResolution);
+            url = match ? match.url : null;
+        }
+        url = url || data.default_url || (qualities[0] && qualities[0].url);
+        if (!url) return;
+        video.src = url;
+        video.load();
+        const restore = () => {
+            video.currentTime = time;
+            if (wasPlaying) video.play();
+            video.removeEventListener('loadedmetadata', restore);
+        };
+        video.addEventListener('loadedmetadata', restore);
+        buildQualityMenu(qualities, currentResolution);
+    } catch (err) {
+        console.error(err);
+    } finally {
+        isRefreshing = false;
+    }
+}
+
+video.addEventListener('error', refreshAndResume);
 
 loadVideo();

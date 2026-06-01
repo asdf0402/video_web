@@ -22,6 +22,39 @@ def get_video_url(object_key: str, expires_hours: int = 6) -> str:
     return get_avatar_url(object_key, expires_hours=expires_hours)
 
 
+RAW_SUFFIX = "raw"
+
+
+def raw_key(video_id: str) -> str:
+    return f"videos/{video_id}/{RAW_SUFFIX}"
+
+
+def upload_raw_object(video_id: str, fileobj, content_type: str | None = None) -> str:
+    """업로드된 원본을 변환 전 그대로 MinIO에 보존한다(백그라운드 트랜스코딩이 받아감).
+
+    fileobj는 read()를 지원하는 파일류 객체. 크기 제한을 거는 래퍼를 그대로 넘기면
+    제한 초과 시 래퍼가 예외를 던지고 boto3가 멀티파트 업로드를 중단한다.
+    """
+    key = raw_key(video_id)
+    get_minio_client().upload_fileobj(
+        fileobj,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": content_type or "application/octet-stream"},
+    )
+    return key
+
+
+def download_object(object_key: str, local_path: str) -> None:
+    """MinIO 객체를 로컬 경로로 내려받는다(백그라운드에서 ffmpeg 입력 파일 준비용)."""
+    get_minio_client().download_file(BUCKET_NAME, object_key, local_path)
+
+
+def delete_object(object_key: str) -> None:
+    """단일 객체를 삭제한다(예: 변환 성공 후 원본 raw 정리)."""
+    get_minio_client().delete_object(Bucket=BUCKET_NAME, Key=object_key)
+
+
 def upload_video_variant(video_id: str, resolution: int, local_path: str) -> str:
     """변환된 화질별 mp4(로컬 경로)를 MinIO에 올리고 키를 반환한다."""
     key = f"videos/{video_id}/{resolution}p.mp4"

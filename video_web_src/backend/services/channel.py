@@ -46,6 +46,7 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
                 "thumbnail_url": minio.get_avatar_url(v.thumbnail_key) if v.thumbnail_key else None,
                 "views": v.view_count,
                 "uploaded_at": v.uploaded_at,
+                "status": v.status,
             }
             for v in videos
         ],

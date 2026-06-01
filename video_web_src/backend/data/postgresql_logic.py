@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 from ..model.user import UserSignup
@@ -83,6 +83,18 @@ def get_video_by_id(session: Session, video_id: str) -> Video | None:
     return session.get(Video, video_id)
 
 
+def increment_view_count(video_id: str):
+    # 원자적 단일 UPDATE로 갱신 유실(race)을 막는다. 자체 세션을 여는 이유는
+    # 요청 세션이 응답 직후 닫혀 BackgroundTask에서 재사용할 수 없기 때문.
+    from .postgresql_init import postgresql_engine
+
+    with Session(postgresql_engine) as session:
+        session.execute(
+            update(Video).where(Video.id == video_id).values(view_count=Video.view_count + 1)
+        )
+        session.commit()
+
+
 def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
     return session.exec(
         select(VideoVariant)
@@ -91,7 +103,7 @@ def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
     ).all()
 
 
-def get_channel_videos_page(session: Session, channel_id: int, page: int = 1, page_size: int = 12):
+def get_channel_videos_page(session: Session, channel_id: str, page: int = 1, page_size: int = 12):
     offset = (page - 1) * page_size
     total = session.exec(
         select(func.count(Video.id)).where(Video.channel_id == channel_id)
@@ -108,12 +120,14 @@ def get_channel_videos_page(session: Session, channel_id: int, page: int = 1, pa
 
 def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12):
     offset = (page - 1) * page_size
+    # 처리 완료(ready)된 공개 영상만 노출한다(처리중/실패 영상은 홈에서 숨김).
     total = session.exec(
-        select(func.count(Video.id)).where(Video.visibility == "public")
+        select(func.count(Video.id))
+        .where(Video.visibility == "public", Video.status == "ready")
     ).one()
     videos = session.exec(
         select(Video)
-        .where(Video.visibility == "public")
+        .where(Video.visibility == "public", Video.status == "ready")
         .order_by(Video.uploaded_at.desc())
         .offset(offset)
         .limit(page_size)
