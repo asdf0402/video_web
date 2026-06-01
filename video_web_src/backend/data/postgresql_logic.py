@@ -79,6 +79,18 @@ def get_channel_by_owner_id(session: Session, owner_id: str) -> Channel | None:
     return session.exec(select(Channel).where(Channel.owner_id == owner_id)).first()
 
 
+def get_video_by_id(session: Session, video_id: str) -> Video | None:
+    return session.get(Video, video_id)
+
+
+def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
+    return session.exec(
+        select(VideoVariant)
+        .where(VideoVariant.video_id == video_id)
+        .order_by(col(VideoVariant.resolution).desc())
+    ).all()
+
+
 def get_channel_videos_page(session: Session, channel_id: int, page: int = 1, page_size: int = 12):
     offset = (page - 1) * page_size
     total = session.exec(

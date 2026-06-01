@@ -125,3 +125,110 @@ commentInput.addEventListener('keydown', (e) => {
 });
 
 screen.classList.add('paused');
+
+// === 영상 로드 / 메타데이터 / 화질 전환 ===
+const btnQuality = document.getElementById('btn-quality');
+const qualityLabel = document.getElementById('quality-label');
+const qualityMenu = document.getElementById('quality-menu');
+
+function switchQuality(url, resolution) {
+    // 현재 재생 위치와 상태를 보존한 뒤 소스를 교체하고 복원한다.
+    const time = video.currentTime;
+    const wasPlaying = !video.paused;
+    video.src = url;
+    video.load();
+    const restore = () => {
+        video.currentTime = time;
+        if (wasPlaying) video.play();
+        video.removeEventListener('loadedmetadata', restore);
+    };
+    video.addEventListener('loadedmetadata', restore);
+
+    qualityLabel.textContent = resolution + 'p';
+    qualityMenu.querySelectorAll('li').forEach((li) => {
+        li.classList.toggle('active', Number(li.dataset.resolution) === resolution);
+    });
+}
+
+function buildQualityMenu(qualities, activeResolution) {
+    qualityMenu.innerHTML = '';
+    if (!qualities.length) {
+        btnQuality.hidden = true;
+        return;
+    }
+    qualities.forEach((q) => {
+        const li = document.createElement('li');
+        li.textContent = q.resolution + 'p';
+        li.dataset.resolution = q.resolution;
+        if (q.resolution === activeResolution) li.classList.add('active');
+        li.addEventListener('click', () => {
+            switchQuality(q.url, q.resolution);
+            qualityMenu.hidden = true;
+        });
+        qualityMenu.appendChild(li);
+    });
+    qualityLabel.textContent = activeResolution + 'p';
+    btnQuality.hidden = false;
+}
+
+btnQuality.addEventListener('click', (e) => {
+    e.stopPropagation();
+    qualityMenu.hidden = !qualityMenu.hidden;
+});
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.quality-wrap')) qualityMenu.hidden = true;
+});
+
+function populateMeta(data) {
+    document.title = `${data.title} - video_web`;
+    document.querySelector('.video-title').textContent = data.title || '';
+    document.querySelector('.views').textContent = `조회수 ${(data.views || 0).toLocaleString()}회`;
+    document.querySelector('.upload-date').textContent = data.uploaded_at
+        ? new Date(data.uploaded_at).toLocaleDateString('ko-KR')
+        : '';
+    document.querySelector('.video-description').textContent = data.description || '';
+    if (data.channel_avatar) {
+        const avatar = document.querySelector('.channel-avatar');
+        avatar.style.backgroundImage = `url("${data.channel_avatar}")`;
+        avatar.style.backgroundSize = 'cover';
+        avatar.style.backgroundPosition = 'center';
+    }
+}
+
+function showError(message) {
+    document.querySelector('.video-title').textContent = message;
+}
+
+async function loadVideo() {
+    const id = new URLSearchParams(location.search).get('v');
+    if (!id) {
+        showError('영상을 찾을 수 없습니다.');
+        return;
+    }
+    try {
+        const res = await fetch(`/video/${encodeURIComponent(id)}`);
+        if (!res.ok) {
+            showError(res.status === 404 ? '영상을 찾을 수 없습니다.' : '영상을 불러오지 못했습니다.');
+            return;
+        }
+        const data = await res.json();
+        populateMeta(data);
+
+        const qualities = data.qualities || [];
+        const initial = qualities[0];
+        const startUrl = data.default_url || (initial && initial.url);
+        if (!startUrl) {
+            showError('재생할 수 있는 영상이 없습니다.');
+            return;
+        }
+        video.src = startUrl;
+        video.load();
+        buildQualityMenu(qualities, initial ? initial.resolution : null);
+    } catch (err) {
+        console.error(err);
+        showError('영상을 불러오지 못했습니다.');
+    }
+}
+
+loadVideo();

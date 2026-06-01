@@ -17,6 +17,11 @@ def get_avatar_url(object_key: str, expires_hours: int = 1) -> str:
     )
 
 
+def get_video_url(object_key: str, expires_hours: int = 6) -> str:
+    """재생용 presigned URL. 일시정지/탐색 대비 만료를 길게 둔다."""
+    return get_avatar_url(object_key, expires_hours=expires_hours)
+
+
 def upload_video_variant(video_id: str, resolution: int, local_path: str) -> str:
     """변환된 화질별 mp4(로컬 경로)를 MinIO에 올리고 키를 반환한다."""
     key = f"videos/{video_id}/{resolution}p.mp4"

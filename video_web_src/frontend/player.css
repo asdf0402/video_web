@@ -203,6 +203,52 @@ header {
     font-variant-numeric: tabular-nums;
 }
 
+/* === Quality selector === */
+.quality-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.quality-btn {
+    width: auto;
+    min-width: 40px;
+    padding: 4px 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.quality-menu {
+    position: absolute;
+    bottom: 40px;
+    right: 0;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    background-color: rgba(28, 28, 28, 0.95);
+    border-radius: 8px;
+    min-width: 96px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    z-index: 10;
+}
+
+.quality-menu li {
+    padding: 8px 16px;
+    font-size: 13px;
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.quality-menu li:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.quality-menu li.active {
+    font-weight: 700;
+    color: #ff4444;
+}
+
 /* === Description === */
 .description {
     grid-area: description;

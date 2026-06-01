@@ -8,6 +8,7 @@ from ..model import UserLogin, UserSignup, VideoUploadForm, ChannelCreateForm
 from ..services import auth
 from ..services import channel as channel_service
 from ..services import upload as video_service
+from ..services import service_logic
 from ..data.postgresql_init import SessionDep
 from ..data import minio_logic as minio, postgresql_logic as postgresql
 
@@ -122,6 +123,15 @@ async def get_videos(session: SessionDep, page: int = 1):
         "total": total,
         "page": page,
     }
+
+
+@router.get("/video/{video_id}")
+async def get_video_playback(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    return service_logic.get_playback_data(session, video_id, current_user)
 
 
 #-----------------------비디오 업로드--------------------#
