@@ -1,11 +1,12 @@
+import uuid
 from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel
 
 
 class Video(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    channel_id: int = Field(foreign_key="channel.id")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    channel_id: str = Field(foreign_key="channel.id")
     category_id: int = Field(foreign_key="category.id")
     title: str
     minio_key: str

@@ -4,28 +4,44 @@ from pathlib import Path
 
 from fastapi import UploadFile
 
-from .minio_init import BUCKET_NAME, MINIO_ENDPOINT, get_minio_client
+from .minio_init import BUCKET_NAME, get_minio_client
 
 log = logging.getLogger(__name__)
 
 
-def get_avatar_url(object_key: str) -> str:
-    return f"{MINIO_ENDPOINT}/{BUCKET_NAME}/{object_key}"
+def get_avatar_url(object_key: str, expires_hours: int = 1) -> str:
+    return get_minio_client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": BUCKET_NAME, "Key": object_key},
+        ExpiresIn=int(timedelta(hours=expires_hours).total_seconds()),
+    )
 
 
-def upload_video_object(video_id: int, upload_file: UploadFile) -> str:
-    ext = Path(upload_file.filename or "").suffix or ".mp4"
-    key = f"videos/{video_id}/source{ext}"
-    get_minio_client().upload_fileobj(
-        upload_file.file,
+def upload_video_variant(video_id: str, resolution: int, local_path: str) -> str:
+    """변환된 화질별 mp4(로컬 경로)를 MinIO에 올리고 키를 반환한다."""
+    key = f"videos/{video_id}/{resolution}p.mp4"
+    get_minio_client().upload_file(
+        local_path,
         BUCKET_NAME,
         key,
-        ExtraArgs={"ContentType": upload_file.content_type or "video/mp4"},
+        ExtraArgs={"ContentType": "video/mp4"},
     )
     return key
 
 
-def upload_thumbnail_object(video_id: int, upload_file: UploadFile) -> str:
+def upload_thumbnail_path(video_id: str, local_path: str) -> str:
+    """자동 추출한 썸네일(로컬 jpg 경로)을 MinIO에 올리고 키를 반환한다."""
+    key = f"videos/{video_id}/thumbnail.jpg"
+    get_minio_client().upload_file(
+        local_path,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": "image/jpeg"},
+    )
+    return key
+
+
+def upload_thumbnail_object(video_id: str, upload_file: UploadFile) -> str:
     ext = Path(upload_file.filename or "").suffix or ".jpg"
     key = f"videos/{video_id}/thumbnail{ext}"
     get_minio_client().upload_fileobj(
@@ -37,16 +53,20 @@ def upload_thumbnail_object(video_id: int, upload_file: UploadFile) -> str:
     return key
 
 
-def get_presigned_url(object_key: str, expires_hours: int = 1) -> str:
-    client = get_minio_client()
-    return client.generate_presigned_url(
-        "get_object",
-        Params={"Bucket": BUCKET_NAME, "Key": object_key},
-        ExpiresIn=int(timedelta(hours=expires_hours).total_seconds()),
+
+def upload_channel_avatar(channel_id: str, upload_file: UploadFile) -> str:
+    ext = Path(upload_file.filename or "").suffix or ".jpg"
+    key = f"channels/{channel_id}/avatar{ext}"
+    get_minio_client().upload_fileobj(
+        upload_file.file,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": upload_file.content_type or "image/jpeg"},
     )
+    return key
 
 
-def delete_video_objects(video_id: int) -> None:
+def delete_video_objects(video_id: str) -> None:
     client = get_minio_client()
     prefix = f"videos/{video_id}/"
     paginator = client.get_paginator("list_objects_v2")

@@ -29,6 +29,7 @@
             </div>
         </div>
         <hr class="user-menu-divider">
+        <button class="user-menu-item" data-action="go-channel">내 채널</button>
         <button class="user-menu-item" data-action="go-setting">설정</button>
         <button class="user-menu-item" data-action="switch-account">다른 계정으로 전환</button>
         <hr class="user-menu-divider">
@@ -42,6 +43,88 @@
     const userMenuName = userMenu.querySelector('#user-menu-name');
     const userMenuEmail = userMenu.querySelector('#user-menu-email');
     let currentUser = null;
+
+    // ── 채널 생성 모달 ──────────────────────────────────────────
+    function showChannelCreateModal(defaultName) {
+        const overlay = document.createElement('div');
+        overlay.className = 'ch-modal-overlay';
+        overlay.innerHTML = `
+            <div class="ch-modal-box" role="dialog" aria-modal="true">
+                <h2 class="ch-modal-title">채널 만들기</h2>
+                <label class="ch-avatar-pick" tabindex="0" aria-label="아바타 선택">
+                    <div class="ch-avatar-preview" id="ch-av-preview"></div>
+                    <input type="file" id="ch-av-input" accept="image/*" hidden>
+                    <span class="ch-avatar-hint">사진 선택</span>
+                </label>
+                <label class="ch-field-label">채널 이름
+                    <input class="ch-name-input" id="ch-name-input" type="text"
+                           value="${esc(defaultName)}" maxlength="50" autocomplete="off">
+                </label>
+                <p class="ch-name-error" id="ch-name-error" hidden></p>
+                <div class="ch-modal-actions">
+                    <button class="ch-btn" data-r="cancel">취소</button>
+                    <button class="ch-btn ch-btn--primary" data-r="submit">만들기</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+
+        const avatarInput = overlay.querySelector('#ch-av-input');
+        const avatarPreview = overlay.querySelector('#ch-av-preview');
+        const nameInput = overlay.querySelector('#ch-name-input');
+        const nameError = overlay.querySelector('#ch-name-error');
+        const avatarLabel = overlay.querySelector('.ch-avatar-pick');
+
+        if (currentUser?.avatar_url) {
+            avatarPreview.style.backgroundImage = `url(${currentUser.avatar_url})`;
+        }
+
+        avatarLabel.addEventListener('click', () => avatarInput.click());
+        avatarLabel.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); avatarInput.click(); }
+        });
+        avatarInput.addEventListener('change', () => {
+            const file = avatarInput.files[0];
+            if (file) {
+                avatarPreview.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+                avatarPreview.textContent = '';
+            }
+        });
+
+        overlay.addEventListener('click', async e => {
+            const r = e.target.closest('[data-r]')?.dataset.r;
+            if (!r) return;
+            if (r === 'cancel') { overlay.remove(); return; }
+            if (r === 'submit') {
+                const name = nameInput.value.trim();
+                if (!name) {
+                    nameError.textContent = '채널 이름을 입력해주세요.';
+                    nameError.hidden = false;
+                    return;
+                }
+                const submitBtn = overlay.querySelector('[data-r="submit"]');
+                submitBtn.disabled = true;
+                submitBtn.textContent = '만드는 중...';
+
+                const form = new FormData();
+                form.append('name', name);
+                if (avatarInput.files[0]) form.append('avatar', avatarInput.files[0]);
+
+                const res = await fetch('/channel', { method: 'POST', body: form });
+                if (res.ok) {
+                    const ch = await res.json();
+                    overlay.remove();
+                    location.href = `/channel/${encodeURIComponent(ch.id)}`;
+                } else {
+                    let msg = '채널 생성에 실패했습니다.';
+                    try { const d = await res.json(); if (d.detail) msg = d.detail; } catch { /* ignore */ }
+                    nameError.textContent = msg;
+                    nameError.hidden = false;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '만들기';
+                }
+            }
+        });
+    }
 
     // ── 상태 동기화 ─────────────────────────────────────────────
     async function fetchMe() {
@@ -90,7 +173,14 @@
         const action = e.target.closest('[data-action]')?.dataset.action;
         if (!action) return;
         userMenu.hidden = true;
-        if (action === 'go-setting') {
+
+        if (action === 'go-channel') {
+            if (currentUser?.channel_id) {
+                location.href = `/channel/${encodeURIComponent(currentUser.channel_id)}`;
+            } else {
+                showChannelCreateModal(currentUser?.name || currentUser?.username || '');
+            }
+        } else if (action === 'go-setting') {
             location.href = '/setting';
         } else if (action === 'switch-account') {
             await fetch('/logout', { method: 'POST' });

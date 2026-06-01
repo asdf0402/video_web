@@ -1,14 +1,15 @@
+import json as json_module
 from typing import Annotated
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, File, Form, Query, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pathlib import Path
 from ..limiter import limiter
-from ..model import UserLogin, UserSignup, VideoUploadForm
+from ..model import UserLogin, UserSignup, VideoUploadForm, ChannelCreateForm
 from ..services import auth
-from ..services import video as video_service
-from ..services.auth import ACCESS_TOKEN_EXPIRE_MINUTES, get_current_user
+from ..services import channel as channel_service
+from ..services import upload as video_service
 from ..data.postgresql_init import SessionDep
-from ..data.minio_logic import get_avatar_url
+from ..data import minio_logic as minio, postgresql_logic as postgresql
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
@@ -18,11 +19,6 @@ router = APIRouter()
 @router.get("/")
 async def get_home():
     return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@router.get("/channel")
-async def get_channel(id: str = Query(default="")):
-    return FileResponse(FRONTEND_DIR / "channel.html")
 
 
 @router.get("/player")
@@ -66,9 +62,66 @@ async def create_user(user: UserSignup, session: SessionDep, background_tasks: B
 @router.get("/me")
 async def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
     current_user = auth.get_current_user(session, token)
-    avatar = get_avatar_url(current_user.avatar_url) if current_user.avatar_url else None
-    return {"username": current_user.id, "email": current_user.email, "name": current_user.name, "avatar_url": avatar}
+    avatar = minio.get_avatar_url(current_user.avatar_url) if current_user.avatar_url else None
+    channel = postgresql.get_channel_by_owner_id(session, current_user.id)
+    return {
+        "username": current_user.id,
+        "email": current_user.email,
+        "name": current_user.name,
+        "avatar_url": avatar,
+        "channel_id": channel.id if channel else None,
+    }
 
+
+
+#-----------------------채널--------------------#
+
+@router.post("/channel", status_code=201)
+async def create_channel(
+    form: Annotated[ChannelCreateForm, Depends()],
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return channel_service.create_channel(session, current_user, form)
+
+
+@router.get("/channel/{channel_id}")
+async def get_channel(
+    channel_id: str,
+    request: Request,
+    session: SessionDep,
+    page: int = 1,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    data = channel_service.get_channel_data(session, channel_id, page, current_user)
+
+    if "application/json" in request.headers.get("accept", ""):
+        return data
+
+    html = (FRONTEND_DIR / "channel.html").read_text()
+    script = f'<script>window.__CHANNEL_DATA__ = {json_module.dumps(data, default=str)};</script>'
+    html = html.replace('</head>', script + '\n</head>')
+    return HTMLResponse(html)
+
+
+@router.get("/videos")
+async def get_videos(session: SessionDep, page: int = 1):
+    videos, channel_names, total = postgresql.get_public_videos_page(session, page)
+    return {
+        "videos": [
+            {
+                "id": v.id,
+                "title": v.title,
+                "channel_id": v.channel_id,
+                "channel_name": channel_names.get(v.channel_id, ""),
+                "thumbnail_url": minio.get_avatar_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "views": v.view_count,
+            }
+            for v in videos
+        ],
+        "total": total,
+        "page": page,
+    }
 
 
 #-----------------------비디오 업로드--------------------#
@@ -77,6 +130,6 @@ async def get_me(session: SessionDep, token: str = Cookie(None, alias="access_to
 async def upload_video(
     form: Annotated[VideoUploadForm, Depends()],
     session: SessionDep,
-    current_user=Depends(get_current_user),
+    current_user=Depends(auth.get_current_user),
 ):
     return video_service.create_video_upload(session, current_user, form)

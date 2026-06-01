@@ -3,11 +3,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import BackgroundTasks, Cookie, HTTPException, Response, status
 from jose import JWTError, jwt
 from sqlmodel import Session
-from ..data import postgresql_logic as data
+from ..data import postgresql_logic as postgresql
 from ..data.postgresql_init import SessionDep
 from ..model.user import UserSignup
-from .avatar import upload_avatar_bg
-from .security import hash_password, verify_password
+from . import avatar, security
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
@@ -42,10 +41,22 @@ def get_current_user(session: SessionDep, token: str = Cookie(None, alias="acces
     payload = decode_token(token)
     if payload.get("type") != "access":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
-    user = data.get_user_by_id(session, payload["sub"])
+    user = postgresql.get_user_by_id(session, payload["sub"])
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
     return user
+
+
+def get_current_user_optional(session: SessionDep, token: str = Cookie(None, alias="access_token")):
+    if token is None:
+        return None
+    try:
+        payload = decode_token(token)
+        if payload.get("type") != "access":
+            return None
+        return postgresql.get_user_by_id(session, payload["sub"])
+    except HTTPException:
+        return None
 
 
 def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
@@ -79,10 +90,10 @@ def refresh_access_token(refresh_token: str | None, response: Response) -> dict:
 
 
 def login(session: Session, user_data, response: Response) -> dict:
-    user = data.get_user_by_id(session, user_data.username)
+    user = postgresql.get_user_by_id(session, user_data.username)
     # 아이디가 없어도, 비밀번호가 틀려도 같은 메시지를 줘야 한다.
     # "아이디가 없습니다"라고 하면 공격자가 계정 존재 여부를 알 수 있다.
-    if not user or not verify_password(user_data.password, user.password):
+    if not user or not security.verify_password(user_data.password, user.password):
         raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.")
 
     # httponly=True → JS에서 document.cookie로 읽기 불가 (XSS 방어)
@@ -110,6 +121,6 @@ def login(session: Session, user_data, response: Response) -> dict:
 
 
 def register_user(session: Session, new: UserSignup, background_tasks: BackgroundTasks) -> dict:
-    result = data.create_user(session, new, hash_password(new.password))
-    background_tasks.add_task(upload_avatar_bg, new.username, new.name)
+    result = postgresql.create_user(session, new, security.hash_password(new.password))
+    background_tasks.add_task(avatar.upload_avatar_bg, new.username, new.name)
     return result

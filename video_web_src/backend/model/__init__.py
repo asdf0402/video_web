@@ -1,2 +1,3 @@
 from .user import UserLogin, UserSignup
-from .video import VideoUploadForm
+from .upload import VideoUploadForm
+from .channel import ChannelCreateForm

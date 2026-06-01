@@ -8,5 +8,5 @@ class VideoLike(SQLModel, table=True):
     )
     id: int | None = Field(default=None, primary_key=True)
     user_id: str = Field(foreign_key="user.id")
-    video_id: int = Field(foreign_key="video.id")
+    video_id: str = Field(foreign_key="video.id")
     is_like: bool
