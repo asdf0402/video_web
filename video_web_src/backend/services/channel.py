@@ -36,14 +36,14 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "owner_id": channel.owner_id,
         "created_at": channel.created_at,
         "video_count": total,
-        "avatar_url": minio.get_avatar_url(channel.avatar_key) if channel.avatar_key else None,
+        "avatar_url": minio.get_presigned_url(channel.avatar_key) if channel.avatar_key else None,
         "subscribe_num": channel.subscribe_num,
         "is_owner": current_user is not None and channel.owner_id == current_user.id,
         "videos": [
             {
                 "id": v.id,
                 "title": v.title,
-                "thumbnail_url": minio.get_avatar_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "thumbnail_url": minio.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
                 "views": v.view_count,
                 "uploaded_at": v.uploaded_at,
                 "status": v.status,

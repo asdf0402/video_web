@@ -10,6 +10,8 @@ from .database_table.channel_table import Channel
 from .database_table.user_table import User
 from .database_table.video_table import Video
 from .database_table.video_variant_table import VideoVariant
+from .database_table.video_like_table import VideoLike
+from .database_table.playlist_video_table import PlaylistVideo
 from .exceptions import UserAlreadyExists
 
 log = logging.getLogger(__name__)
@@ -143,28 +145,23 @@ def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12)
 
 
 async def delete_video(session: Session, video_id: str):
-    # SPEC "영상 삭제 시 주의": PostgreSQL → MongoDB → MinIO 순으로 직접 정리.
-    # 어느 단계든 실패하면 어떤 단계인지 로그를 남기고 HTTPException 발생.
+    # SPEC "영상 삭제 시 주의": 외부 저장소(MinIO → MongoDB)를 먼저 정리하고, 소스 오브
+    # 트루스인 PostgreSQL을 마지막에 커밋한다. MinIO·MongoDB 삭제는 idempotent(존재하지
+    # 않는 객체/문서 삭제는 no-op)하므로, 어느 외부 단계가 실패해도 PG 레코드가 남아 같은
+    # video_id로 안전하게 재시도할 수 있다. 마지막 PG 커밋만 실패하면 객체가 이미 지워진
+    # tombstone 레코드가 남는데, 이 역시 재시도 시 idempotent 외부 삭제 후 정리된다.
     from . import minio_logic as minio, mongodb_logic as mongodb
 
+    # 존재 확인은 가장 먼저. 레코드는 권한 검사 및 재시도를 위해 마지막까지 유지한다.
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+
     try:
-        video = session.get(Video, video_id)
-        if video is None:
-            raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-        # 화질 변형 레코드를 먼저 지운다(Video를 참조하는 FK라 순서가 중요).
-        # ORM relationship이 없어 삭제 순서가 자동 보장되지 않으므로 flush로 먼저 확정한다.
-        for variant in session.exec(
-            select(VideoVariant).where(VideoVariant.video_id == video_id)
-        ).all():
-            session.delete(variant)
-        session.flush()
-        session.delete(video)
-        session.commit()
-    except HTTPException:
-        raise
+        minio.delete_video_objects(video_id)
     except Exception:
-        log.exception("delete_video 실패 [PostgreSQL] video_id=%s", video_id)
-        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")
+        log.exception("delete_video 실패 [MinIO] video_id=%s", video_id)
+        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
 
     try:
         await mongodb.delete_video_documents(video_id)
@@ -173,7 +170,25 @@ async def delete_video(session: Session, video_id: str):
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MongoDB)")
 
     try:
-        minio.delete_video_objects(video_id)
+        # Video를 참조하는 FK 행을 먼저 지운다(캐스케이드 미설정 → 명시 삭제 필요).
+        # ORM relationship이 없어 삭제 순서가 자동 보장되지 않으므로 flush로 먼저 확정한다.
+        for variant in session.exec(
+            select(VideoVariant).where(VideoVariant.video_id == video_id)
+        ).all():
+            session.delete(variant)
+        for like in session.exec(
+            select(VideoLike).where(VideoLike.video_id == video_id)
+        ).all():
+            session.delete(like)
+        for pv in session.exec(
+            select(PlaylistVideo).where(PlaylistVideo.video_id == video_id)
+        ).all():
+            session.delete(pv)
+        session.flush()
+        session.delete(video)
+        session.commit()
     except Exception:
-        log.exception("delete_video 실패 [MinIO] video_id=%s", video_id)
-        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
+        session.rollback()
+        # 외부 객체/문서는 이미 삭제된 tombstone 상태. 재시도하면 idempotent하게 정리된다.
+        log.exception("delete_video 실패 [PostgreSQL] video_id=%s", video_id)
+        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")

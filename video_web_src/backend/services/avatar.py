@@ -34,7 +34,10 @@ def _get_initials(name: str) -> str:
     parts = name.split()
     if len(parts) >= 2:
         return (parts[0][0] + parts[1][0]).upper()
-    return name[:2].upper() if len(name) >= 2 else name[0].upper()
+    if not parts:  # 빈/공백 이름 안전망(가입 단계 검증이 1차 방어)
+        return "?"
+    word = parts[0]
+    return word[:2].upper() if len(word) >= 2 else word[0].upper()
 
 
 def _render_avatar(user_id: str, name: str) -> bytes:

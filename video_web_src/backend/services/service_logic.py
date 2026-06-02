@@ -51,12 +51,12 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
         "title": video.title,
         "status": video.status,
         "description": video.description,
-        "views": video.view_count + 1,  # 조회수 증가는 응답 후 백그라운드 집계 → 현재 조회 분 반영
+        "views": video.view_count,  # DB에 저장된 실제값. 증가분은 응답 후 백그라운드에서 집계.
         "uploaded_at": video.uploaded_at,
         "duration_sec": video.duration_sec,
         "channel_id": video.channel_id,
         "channel_name": owner.name if owner else "",
-        "channel_avatar": minio.get_avatar_url(owner.avatar_url) if owner and owner.avatar_url else None,
+        "channel_avatar": minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "default_url": default_url,
         "qualities": qualities,
     }

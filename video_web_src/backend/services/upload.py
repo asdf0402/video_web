@@ -2,9 +2,10 @@ import logging
 import os
 import shutil
 import tempfile
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from ..data.database_table.video_table import Video
 from ..data.database_table.video_variant_table import VideoVariant
@@ -55,6 +56,11 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
     """
     if not (form.file.content_type or "").startswith("video/"):
         raise HTTPException(status_code=400, detail="동영상 파일만 업로드할 수 있습니다.")
+
+    # 사용자가 올린 썸네일은 MinIO 쓰기 전에 content-type을 화이트리스트로 선검증한다.
+    if form.thumbnail is not None and form.thumbnail.filename:
+        if (form.thumbnail.content_type or "") not in minio.ALLOWED_IMAGE_TYPES:
+            raise HTTPException(status_code=400, detail="지원하지 않는 썸네일 형식입니다.")
 
     # 멀티파트 본문 길이로 빠른 선차단(권위 있는 검사는 아래 스트리밍 래퍼가 수행).
     if content_length is not None and content_length > MAX_UPLOAD_BYTES:
@@ -114,6 +120,11 @@ def process_video(video_id: str) -> None:
     요청 세션은 응답 후 닫히므로 자체 세션을 새로 연다. 성공 시 status="ready",
     실패/타임아웃 시 status="failed"로 두고 부분 업로드 객체를 정리한다. 동기 함수라
     FastAPI BackgroundTasks가 스레드풀에서 실행해 이벤트 루프를 막지 않는다.
+
+    FUTURE: 동시 업로드가 스레드풀을 점유하고, 워커가 변환 도중 죽으면 해당 영상이
+    status="processing"에 영구히 멈추는 한계가 있다. 운영 전에는 Celery 등 외부 큐와
+    주기적 좀비 회수 잡으로 옮겨야 한다. reap_stuck_processing_videos()는 그 전까지의
+    안전망으로, 시작 시 멈춘 처리중 영상만 회수한다.
     """
     workdir = tempfile.mkdtemp(prefix=f"vw_transcode_{video_id}_")
     with Session(postgresql_engine) as session:
@@ -165,6 +176,28 @@ def process_video(video_id: str) -> None:
             _cleanup_minio(video_id)
         finally:
             _rmtree(workdir)
+
+
+def reap_stuck_processing_videos() -> None:
+    """워커 재시작/크래시로 멈춘 status="processing" 영상을 failed로 회수한다.
+
+    BackgroundTasks는 워커 재시작을 넘기지 못하므로, 처리 중 워커가 죽으면 영상이
+    processing에 영구히 멈춘다. 시작 시 uploaded_at이 트랜스코딩 최대 소요 시간
+    (FFMPEG_TIMEOUT_SEC) + 여유 마진을 넘긴 processing 영상만 좀비로 보고 정리한다.
+    마진 덕에 정상 처리중이거나 방금 업로드된 영상은 건드리지 않는다.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=transcode.FFMPEG_TIMEOUT_SEC + 600)
+    with Session(postgresql_engine) as session:
+        stuck = session.exec(
+            select(Video).where(Video.status == "processing", Video.uploaded_at < cutoff)
+        ).all()
+        for video in stuck:
+            video.status = "failed"
+            session.add(video)
+            _cleanup_minio(video.id)
+        if stuck:
+            session.commit()
+            log.warning("좀비 처리중 영상 %d건을 failed로 회수", len(stuck))
 
 
 def _mark_failed(session: Session, video_id: str) -> None:

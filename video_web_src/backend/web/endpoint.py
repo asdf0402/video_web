@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pathlib import Path
-from ..limiter import limiter
+from ..limiter import limiter, LOGIN_RATE_LIMIT, SIGNIN_RATE_LIMIT, REFRESH_RATE_LIMIT
 from ..model import UserLogin, UserSignup, VideoUploadForm, ChannelCreateForm
 from ..services import auth
 from ..services import channel as channel_service
@@ -38,13 +38,14 @@ async def get_login():
 
 #-------------------로그인 및 회원가입---------------#
 @router.post("/login")
-@limiter.limit("10/minute")
+@limiter.limit(LOGIN_RATE_LIMIT)
 def login_account(request: Request, user: UserLogin, session: SessionDep, response: Response):
     return auth.login(session, user, response)
 
 
 @router.post("/refresh")
-def refresh(response: Response, refresh_token: str | None = Cookie(default=None)):
+@limiter.limit(REFRESH_RATE_LIMIT)
+def refresh(request: Request, response: Response, refresh_token: str | None = Cookie(default=None)):
     return auth.refresh_access_token(refresh_token, response)
 
 
@@ -56,14 +57,15 @@ def logout(response: Response):
 
 
 @router.post("/sign-in")
-def create_user(user: UserSignup, session: SessionDep, background_tasks: BackgroundTasks):
+@limiter.limit(SIGNIN_RATE_LIMIT)
+def create_user(request: Request, user: UserSignup, session: SessionDep, background_tasks: BackgroundTasks):
     return auth.register_user(session, user, background_tasks)
 
 
 @router.get("/me")
 def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
     current_user = auth.get_current_user(session, token)
-    avatar = minio.get_avatar_url(current_user.avatar_url) if current_user.avatar_url else None
+    avatar = minio.get_presigned_url(current_user.avatar_url) if current_user.avatar_url else None
     channel = postgresql.get_channel_by_owner_id(session, current_user.id)
     return {
         "username": current_user.id,
@@ -100,7 +102,15 @@ def get_channel(
         return data
 
     html = (FRONTEND_DIR / "channel.html").read_text()
-    script = f'<script>window.__CHANNEL_DATA__ = {json_module.dumps(data, default=str)};</script>'
+    # json.dumps는 </, U+2028/U+2029를 이스케이프하지 않으므로 인라인 <script> 컨텍스트를
+    # 탈출하는 저장형 XSS가 가능하다. 끼워 넣기 전에 스크립트 탈출 시퀀스를 무력화한다.
+    payload = (
+        json_module.dumps(data, default=str)
+        .replace("</", "<\\/")
+        .replace(" ", "\\u2028")
+        .replace(" ", "\\u2029")
+    )
+    script = f"<script>window.__CHANNEL_DATA__ = {payload};</script>"
     html = html.replace('</head>', script + '\n</head>')
     return HTMLResponse(html)
 
@@ -115,7 +125,7 @@ def get_videos(session: SessionDep, page: int = 1):
                 "title": v.title,
                 "channel_id": v.channel_id,
                 "channel_name": channel_names.get(v.channel_id, ""),
-                "thumbnail_url": minio.get_avatar_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "thumbnail_url": minio.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
                 "views": v.view_count,
             }
             for v in videos

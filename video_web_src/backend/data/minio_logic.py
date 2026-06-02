@@ -8,8 +8,17 @@ from .minio_init import BUCKET_NAME, get_minio_client
 
 log = logging.getLogger(__name__)
 
+# 사용자 업로드 썸네일에 허용하는 content-type → 저장 확장자.
+# 클라이언트가 보낸 파일명 확장자는 신뢰하지 않고 이 맵으로 강제한다.
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
 
-def get_avatar_url(object_key: str, expires_hours: int = 1) -> str:
+
+def get_presigned_url(object_key: str, expires_hours: int = 1) -> str:
+    """MinIO 객체에 대한 presigned GET URL을 만든다(아바타·썸네일·영상 공용)."""
     return get_minio_client().generate_presigned_url(
         "get_object",
         Params={"Bucket": BUCKET_NAME, "Key": object_key},
@@ -19,7 +28,7 @@ def get_avatar_url(object_key: str, expires_hours: int = 1) -> str:
 
 def get_video_url(object_key: str, expires_hours: int = 6) -> str:
     """재생용 presigned URL. 일시정지/탐색 대비 만료를 길게 둔다."""
-    return get_avatar_url(object_key, expires_hours=expires_hours)
+    return get_presigned_url(object_key, expires_hours=expires_hours)
 
 
 RAW_SUFFIX = "raw"
@@ -80,13 +89,18 @@ def upload_thumbnail_path(video_id: str, local_path: str) -> str:
 
 
 def upload_thumbnail_object(video_id: str, upload_file: UploadFile) -> str:
-    ext = Path(upload_file.filename or "").suffix or ".jpg"
+    # 클라이언트 content_type을 화이트리스트로 검증하고, 확장자/ContentType은
+    # 클라이언트 파일명이 아니라 검증된 맵에서 정한 값으로 강제한다.
+    content_type = upload_file.content_type or ""
+    ext = ALLOWED_IMAGE_TYPES.get(content_type)
+    if ext is None:
+        raise ValueError(f"지원하지 않는 썸네일 형식입니다: {content_type or 'unknown'}")
     key = f"videos/{video_id}/thumbnail{ext}"
     get_minio_client().upload_fileobj(
         upload_file.file,
         BUCKET_NAME,
         key,
-        ExtraArgs={"ContentType": upload_file.content_type or "image/jpeg"},
+        ExtraArgs={"ContentType": content_type},
     )
     return key
 

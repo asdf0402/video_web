@@ -14,6 +14,7 @@ from .data.postgresql_init import create_db_and_tables
 from .data.mongodb_init import create_indexes
 from .data.minio_init import ensure_bucket
 from .data.exceptions import UserAlreadyExists
+from .services.upload import reap_stuck_processing_videos
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,8 @@ async def lifespan(app: FastAPI):
     create_db_and_tables()
     await create_indexes()
     ensure_bucket()
+    # 워커 재시작으로 멈춘 처리중 영상을 회수한다(BackgroundTasks는 재시작을 넘기지 못함).
+    reap_stuck_processing_videos()
     yield
 
 
