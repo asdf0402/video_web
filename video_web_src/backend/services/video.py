@@ -1,7 +1,45 @@
 from fastapi import HTTPException
 from sqlmodel import Session
 
+from ..cache import TTLCache
 from ..data import minio_logic as minio, postgresql_logic as postgresql
+
+# 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
+# 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
+# 캐시된 URL이 만료될 일은 없다. 새 업로드는 최대 TTL 뒤 자연 반영된다.
+_feed_cache = TTLCache(ttl_seconds=30)
+
+
+def get_videos_feed(session: Session, page: int = 1) -> dict:
+    """홈 글로벌 피드 한 페이지를 직렬화 가능한 dict로 반환한다. 누가 보든 동일한
+    피드이므로 page 키로 모든 유저가 공유하는 캐시에 담는다(read-through)."""
+    cached = _feed_cache.get(page)
+    if cached is not None:
+        return cached
+    videos, channel_names, channel_avatars, total = postgresql.get_public_videos_page(session, page)
+    result = {
+        "videos": [
+            {
+                "id": v.id,
+                "title": v.title,
+                "channel_id": v.channel_id,
+                "channel_name": channel_names.get(v.channel_id, ""),
+                "channel_avatar": (
+                    minio.get_presigned_url(channel_avatars[v.channel_id])
+                    if channel_avatars.get(v.channel_id)
+                    else None
+                ),
+                "thumbnail_url": minio.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "views": v.view_count,
+                "uploaded_at": v.uploaded_at.isoformat(),
+            }
+            for v in videos
+        ],
+        "total": total,
+        "page": page,
+    }
+    _feed_cache.set(page, result)
+    return result
 
 
 def get_playback_data(session: Session, video_id: str, current_user) -> dict:

@@ -19,17 +19,68 @@ function showToast(msg) {
     setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 300); }, 3000);
 }
 
+function formatViews(n) {
+    n = Number(n) || 0;
+    let body;
+    if (n >= 1e8) {
+        const v = n / 1e8;
+        body = (Number.isInteger(v) ? v : v.toFixed(1)) + '억';
+    } else if (n >= 1e4) {
+        const v = n / 1e4;
+        body = (Number.isInteger(v) ? v : v.toFixed(1)) + '만';
+    } else {
+        body = n.toLocaleString('ko-KR');
+    }
+    return `조회수 ${body}회`;
+}
+
+function formatRelativeTime(iso) {
+    if (!iso) return '';
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return '';
+    const sec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (sec < 60) return '방금 전';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}분 전`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}시간 전`;
+    const day = Math.floor(hr / 24);
+    if (day < 7) return `${day}일 전`;
+    if (day < 30) return `${Math.floor(day / 7)}주 전`;
+    if (day < 365) return `${Math.floor(day / 30)}개월 전`;
+    return `${Math.floor(day / 365)}년 전`;
+}
+
 function createCard(video) {
-    const card = document.createElement('div');
+    const hasId = video.id != null;
+    const card = document.createElement(hasId ? 'a' : 'div');
     card.className = 'video-card';
+    if (hasId) {
+        card.href = `/player?v=${encodeURIComponent(video.id)}`;
+        card.target = '_blank';
+        card.rel = 'noopener';
+    }
     const thumb = video.thumbnail_url
         ? `<img src="${esc(video.thumbnail_url)}" alt="${esc(video.title)}">`
         : `<div class="thumbnail-placeholder" aria-hidden="true"></div>`;
+    const avatar = video.channel_avatar
+        ? `<img class="card-avatar" src="${esc(video.channel_avatar)}" alt="${esc(video.channel_name)}">`
+        : `<div class="card-avatar card-avatar-placeholder" aria-hidden="true"></div>`;
+    const sub = [formatViews(video.views), formatRelativeTime(video.uploaded_at)]
+        .filter(Boolean)
+        .join(' · ');
     card.innerHTML = `
         <figure class="thumbnail">
             ${thumb}
-            <figcaption>${esc(video.title)}</figcaption>
         </figure>
+        <div class="card-meta">
+            ${avatar}
+            <div class="card-info">
+                <span class="card-title">${esc(video.title)}</span>
+                <span class="card-channel">${esc(video.channel_name)}</span>
+                <span class="card-sub">${esc(sub)}</span>
+            </div>
+        </div>
     `;
     return card;
 }

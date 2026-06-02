@@ -208,7 +208,7 @@ function showError(message) {
 }
 
 async function loadVideo() {
-    const id = new URLSearchParams(location.search).get('v');
+const id = new URLSearchParams(location.search).get('v');
     if (!id) {
         showError('영상을 찾을 수 없습니다.');
         return;

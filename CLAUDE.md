@@ -4,13 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A video web application (Korean-language UI) built with a FastAPI backend and plain HTML frontend. The project is in early stages — the backend has a minimal FastAPI app and the frontend has skeleton HTML pages.
+A video web application with a Korean-language UI: a FastAPI backend and a plain HTML/CSS/JS frontend (no framework or bundler). Users sign up/log in (JWT in httponly cookies), create a channel, upload videos, and stream them. Uploaded videos are transcoded with ffmpeg into multiple resolutions (1080/720/480/360p) with auto-extracted thumbnails, and served via presigned URLs. Data is split across three stores: PostgreSQL (relational), MinIO (object storage for media), and MongoDB (documents).
 
 ## Tech Stack
 
-- **Backend**: Python 3.13, FastAPI
-- **Frontend**: Plain HTML (no framework/bundler)
+- **Language**: Python 3.13
+- **Web framework**: FastAPI (+ SQLModel / SQLAlchemy for the ORM)
+- **Relational DB**: PostgreSQL (SQLite in-memory is used for tests)
+- **Object storage**: MinIO (S3-compatible, accessed via `boto3`) — raw uploads, transcoded variants, thumbnails, avatars
+- **Document store**: MongoDB (via `motor`, async)
+- **Auth**: `python-jose` (JWT) + `passlib[bcrypt]` for password hashing
+- **Rate limiting**: `slowapi`
+- **Images**: `Pillow` (generates default avatars)
+- **Transcoding**: system `ffmpeg`/`ffprobe` binaries invoked via `subprocess`
+- **Other**: `python-dotenv`, `pydantic[email]`
+- **Testing**: `pytest`
+- **Frontend**: Plain HTML/CSS/JS (no framework/bundler)
 - **Virtual environment**: `.video_web/` (Python venv in project root)
+
+> Note: there is no `requirements.txt` or dependency declaration in `pyproject.toml` yet — dependencies are installed manually into the `.video_web` venv. `pyproject.toml` currently only holds pytest config.
 
 ## Development Commands
 
@@ -21,36 +33,68 @@ source .video_web/bin/activate
 # Run the backend server
 uvicorn video_web_src.backend.main:app --reload
 
-# Install dependencies (after activating venv)
-pip install -r requirements.txt  # if/when a requirements file is added
+# Run tests (config lives in pyproject.toml: testpaths=tests, pythonpath=.)
+python -m pytest
+
+# ffmpeg must be installed on the system for transcoding
+sudo apt install -y ffmpeg
 ```
+
+Required environment variables (read at import time from `.env`, gitignored): `POSTGRESQL_URL`, `MONGO_URL`, `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SECRET_KEY`. Optional: `ENV` (`production` disables SQL echo and enables `secure` cookies), `MAX_UPLOAD_BYTES` (default 2GB), `FFMPEG_TIMEOUT_SEC`, `FFPROBE_TIMEOUT_SEC`.
 
 ## Architecture
 
+The backend is layered by responsibility, and within each layer files are named by domain (`video`, `channel`, `auth`), so the same domain lines up across `web/`, `services/`, and `data/postgresql_logic/`.
+
 ### Backend (`video_web_src/backend/`)
 
-- `main.py` — FastAPI entry point. Includes the router and mounts static assets at `/static/`. HTML pages are served by explicit routes, not StaticFiles, to avoid duplicate URLs.
-- `web/endpoint.py` — All routes: page routes (`GET /`, `/player`, `/setting`, `/login-page`) and API routes (`POST /login`, `/sign-in`, `/logout`, `/refresh`, `GET /me`).
-- `services/auth.py` — Authentication logic: `login()`, `register_user()`, `get_current_user()`, token helpers.
-- `services/security.py` — Password hashing/verification (`hash_password`, `verify_password`).
-- `services/service_logic.py` — Business logic stubs. `get_video()` raises `NotImplementedError` until streaming is implemented.
-- `data/raw_data_logic.py` — DB access: `create_user()`, `get_user_by_id()`.
-- `model/user.py` — Pydantic request models: `UserLogin`, `UserSignup`.
+**Entry point**
+- `main.py` — FastAPI app. `lifespan` startup runs `create_db_and_tables()`, `create_indexes()` (Mongo), `ensure_bucket()` (MinIO), and `reap_stuck_processing_videos()`. Registers exception handlers (`UserAlreadyExists`→409, `RequestValidationError`→Korean 422 message, `SQLAlchemyError`→503), wires the slowapi limiter, mounts `/static`, and includes the `web` router. HTML pages are served by explicit routes (not StaticFiles) to avoid duplicate URLs.
+
+**`web/` — routers (thin; each returns a ready-to-serialize dict from a service), aggregated in `web/__init__.py`**
+- `pages.py` — HTML page routes: `GET /`, `/player`, `/setting`, `/login-page`.
+- `auth.py` — `POST /login`, `/refresh`, `/logout`, `/sign-in`, `GET /me` (login/sign-in/refresh are rate-limited).
+- `channel.py` — `POST /channel`, `GET /channel/{channel_id}` (returns `channel.html` or JSON via `Accept` header; injects `window.__CHANNEL_DATA__` with script-escaping), `POST /channel/upload`.
+- `video.py` — `GET /videos` (home feed), `GET /video/{video_id}` (playback; increments view count in a background task), `DELETE /video/{video_id}`.
+- `paths.py` — `FRONTEND_DIR` constant shared by page-serving routes.
+
+**`services/` — business logic (domain-named)**
+- `auth.py` — JWT access/refresh tokens, `login()`, `register_user()`, `get_current_user()` / `get_current_user_optional()`, `refresh_access_token()` (with refresh-token rotation). Cookies are httponly + samesite=lax; refresh cookie scoped to `/refresh`.
+- `security.py` — `hash_password()` / `verify_password()` (passlib bcrypt).
+- `avatar.py` — generates a default avatar image (Pillow) and uploads it in a background task on signup.
+- `channel.py` — `create_channel()`, `get_channel_data()`.
+- `video.py` — `get_videos_feed()` (builds the home-feed response dict; served from a shared `TTLCache` keyed by page), `get_playback_data()`, `delete_video_owned()`.
+- `upload.py` — `create_video_upload()` (fast path: stream raw to MinIO with a size cap, create `Video(status="processing")`), `process_video()` (background: ffmpeg transcode → variants/thumbnail → `status="ready"`), `reap_stuck_processing_videos()` (recover videos stuck in `processing` after a worker restart).
+- `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
+
+**`data/` — storage access, one init module + logic package per store**
+- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `database_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
+- MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
+- MongoDB: `mongodb_init.py` + `mongodb_logic/` (`video` documents).
+- `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
+
+**`model/` — request models**
+- `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`). Re-exported from `model/__init__.py`.
+
+**Shared utilities**
+- `limiter.py` — slowapi `Limiter` + rate-limit constants (`LOGIN_RATE_LIMIT`, `SIGNIN_RATE_LIMIT`, `REFRESH_RATE_LIMIT`).
+- `cache.py` — `TTLCache`, a thread-safe in-memory shared cache (single process; would need Redis under multiple workers).
 
 ### Frontend (`video_web_src/frontend/`)
 
-CSS/JS assets are served at `/static/<file>` by FastAPI; all HTML `<link>` and `<script>` refs use `/static/` absolute paths.
+CSS/JS assets are served at `/static/<file>` by FastAPI; all HTML `<link>` and `<script>` refs use `/static/` absolute paths. There is no bundler or build step — edit HTML/CSS/JS directly.
 
-- `index.html` + `index.css` + `index.js` — Main page. Two modes driven by URL params:
-  - **Home mode** (no params) — fixed top search bar, fixed bottom nav (카테고리, 핫한 동영상, 홈, 구독, 라이브러리), 4-column video grid in `<main>`
-  - **Channel mode** (`?channel=N`) — Variant A 컴팩트 수평 banner appears under the search bar (avatar / name / sub-info / 구독 button / tabs), and the grid below shows that channel's videos in latest-first order. Tabs (동영상/재생목록/게시판/소개/채널 관리) switch which container is visible. "채널 관리" tab is hidden unless `?owner=1` is also present (placeholder until real auth). All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`. Unknown channel IDs show a toast error.
-- `player.html` — Video player page (stub). Receives video id via `?v=VIDEO_ID`.
-- `setting.html` + `setting.js` — Settings page. All event handling uses data attributes + JS event listeners (no inline `onclick`/`onchange`) to allow future CSP. Settings persisted to `localStorage` under key `vw_settings`.
+- `index.html` + `index.css` + `index.js` — Home page (served at `/`). Fixed top search bar, fixed bottom nav (카테고리, 핫한 동영상, 홈, 구독, 라이브러리), and a video grid that fetches `GET /videos`.
+- `channel.html` + `channel.css` + `channel.js` — Channel page, served by `GET /channel/{id}` with data injected as `window.__CHANNEL_DATA__`. Compact horizontal banner (avatar / name / sub-info / 구독 button) plus tabs (동영상/재생목록/게시판/소개/채널 관리). The "채널 관리" tab is owner-only.
+- `player.html` + `player.css` + `player.js` — Video player; receives the video id via `?v=VIDEO_ID` and fetches `GET /video/{id}`.
+- `setting.html` + `setting.js` — Settings page; settings persisted to `localStorage` under key `vw_settings`.
+- `login.html` + `login.css` + `login.js` + `auth.css` + `auth.js` — Login/signup page (served at `/login-page`).
 
-The frontend JS fetches from the FastAPI backend. There is no bundler or build step — edit HTML/CSS/JS directly.
+**Frontend conventions**: All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`. Event handling uses data attributes + JS event listeners (no inline `onclick`/`onchange`) to allow a future CSP.
 
 ## Notes
 
-- The `.video_web/` directory is the Python virtual environment (not application code)
-- Video/media files (mp4, avi, mov, mkv, webm) are gitignored
-- Environment variables go in `.env` (gitignored)
+- The `.video_web/` directory is the Python virtual environment (not application code).
+- Video/media files (mp4, avi, mov, mkv, webm) are gitignored.
+- Environment variables go in `.env` (gitignored); see the required list under Development Commands.
+- Tests use an in-memory SQLite DB and monkeypatch MinIO/MongoDB, so they run without any external services (`tests/conftest.py`).

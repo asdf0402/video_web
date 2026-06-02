@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
-from .web.endpoint import router as web_router
+from .web import router as web_router
 from pathlib import Path
 from .data.postgresql_init import create_db_and_tables
 from .data.mongodb_init import create_indexes

@@ -1,12 +1,13 @@
 import logging
-from datetime import timedelta
-from pathlib import Path
 
 from fastapi import UploadFile
 
-from .minio_init import BUCKET_NAME, get_minio_client
+from ..minio_init import BUCKET_NAME, get_minio_client
+from .objects import get_presigned_url
 
 log = logging.getLogger(__name__)
+
+RAW_SUFFIX = "raw"
 
 # 사용자 업로드 썸네일에 허용하는 content-type → 저장 확장자.
 # 클라이언트가 보낸 파일명 확장자는 신뢰하지 않고 이 맵으로 강제한다.
@@ -17,21 +18,9 @@ ALLOWED_IMAGE_TYPES = {
 }
 
 
-def get_presigned_url(object_key: str, expires_hours: int = 1) -> str:
-    """MinIO 객체에 대한 presigned GET URL을 만든다(아바타·썸네일·영상 공용)."""
-    return get_minio_client().generate_presigned_url(
-        "get_object",
-        Params={"Bucket": BUCKET_NAME, "Key": object_key},
-        ExpiresIn=int(timedelta(hours=expires_hours).total_seconds()),
-    )
-
-
 def get_video_url(object_key: str, expires_hours: int = 6) -> str:
     """재생용 presigned URL. 일시정지/탐색 대비 만료를 길게 둔다."""
     return get_presigned_url(object_key, expires_hours=expires_hours)
-
-
-RAW_SUFFIX = "raw"
 
 
 def raw_key(video_id: str) -> str:
@@ -52,16 +41,6 @@ def upload_raw_object(video_id: str, fileobj, content_type: str | None = None) -
         ExtraArgs={"ContentType": content_type or "application/octet-stream"},
     )
     return key
-
-
-def download_object(object_key: str, local_path: str) -> None:
-    """MinIO 객체를 로컬 경로로 내려받는다(백그라운드에서 ffmpeg 입력 파일 준비용)."""
-    get_minio_client().download_file(BUCKET_NAME, object_key, local_path)
-
-
-def delete_object(object_key: str) -> None:
-    """단일 객체를 삭제한다(예: 변환 성공 후 원본 raw 정리)."""
-    get_minio_client().delete_object(Bucket=BUCKET_NAME, Key=object_key)
 
 
 def upload_video_variant(video_id: str, resolution: int, local_path: str) -> str:
@@ -101,19 +80,6 @@ def upload_thumbnail_object(video_id: str, upload_file: UploadFile) -> str:
         BUCKET_NAME,
         key,
         ExtraArgs={"ContentType": content_type},
-    )
-    return key
-
-
-
-def upload_channel_avatar(channel_id: str, upload_file: UploadFile) -> str:
-    ext = Path(upload_file.filename or "").suffix or ".jpg"
-    key = f"channels/{channel_id}/avatar{ext}"
-    get_minio_client().upload_fileobj(
-        upload_file.file,
-        BUCKET_NAME,
-        key,
-        ExtraArgs={"ContentType": upload_file.content_type or "image/jpeg"},
     )
     return key
 

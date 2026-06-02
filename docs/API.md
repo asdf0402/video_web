@@ -1,0 +1,416 @@
+# API 명세서
+
+Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 한눈에 보기**로 전체 구조를 먼저 파악하고, 필요한 항목만 상세 절에서 찾아보세요.
+
+## 엔드포인트 한눈에 보기
+
+> 인증 표기: **—** 불필요 · **선택** 비로그인 가능(로그인 시 응답 달라짐) · **필수** 로그인 필요 · **쿠키** refresh 쿠키 필요
+
+### 인증 (Auth)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `POST` | `/login` | — | JSON | `200` | 로그인 — 토큰 쿠키 발급 (10회/분) |
+| `POST` | `/sign-in` | — | JSON | `200` | 회원 가입 (5회/분) |
+| `POST` | `/refresh` | 쿠키 | — | `200` | access/refresh 토큰 회전 (30회/분) |
+| `POST` | `/logout` | — | — | `200` | 토큰 쿠키 삭제 |
+| `GET` | `/me` | 필수 | — | `200` | 내 정보 (이메일·이름·아바타·채널ID) |
+
+### 채널 (Channel)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
+| `GET` | `/channel/{channel_id}` | 선택 | `?page` | `200` | 채널 상세 + 영상 목록 (JSON/HTML 협상) |
+| `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
+
+### 동영상 (Video)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `GET` | `/videos` | — | `?page` | `200` | 공개 영상 목록 (페이지네이션) |
+| `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
+| `DELETE` | `/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
+
+### 페이지 (HTML 서빙)
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| `GET` | `/` | 메인 페이지 |
+| `GET` | `/player?v=<video_id>` | 플레이어 페이지 |
+| `GET` | `/setting` | 설정 페이지 |
+| `GET` | `/login-page` | 로그인 페이지 |
+
+---
+
+## 공통 사항
+
+### 인증
+
+- 인증은 **HttpOnly 쿠키**로 처리합니다. `Authorization` 헤더가 아닌 쿠키를 사용합니다.
+  - `access_token` — 접근 토큰 (JWT, HS256). 만료 30분.
+  - `refresh_token` — 갱신 토큰 (JWT, HS256). 만료 7일. `Path=/refresh`로 제한되어 `/refresh` 요청에만 전송됩니다.
+- 쿠키 속성: `HttpOnly`, `SameSite=Lax`, `Secure`(운영 환경 `ENV=production`에서만).
+- 로그인/갱신 시 서버가 `Set-Cookie`로 토큰을 발급하므로 클라이언트는 토큰을 직접 다루지 않습니다.
+- 브라우저 `fetch` 사용 시 `credentials: "include"`가 필요합니다.
+
+토큰 만료/누락/타입 불일치 시 `401`을 반환합니다. 일부 엔드포인트는 **선택적 인증**으로, 비로그인도 호출 가능하지만 로그인 여부에 따라 응답 내용이 달라집니다.
+
+### 공통 에러 응답
+
+모든 에러는 다음 형태의 JSON을 반환합니다.
+
+```json
+{ "detail": "사용자용 한국어 메시지" }
+```
+
+| 상태 코드 | 발생 상황 |
+|-----------|-----------|
+| `401` | 토큰 누락/만료/유효하지 않음 |
+| `403` | 권한 없음 (예: 타인 영상 삭제) |
+| `404` | 리소스 없음 |
+| `409` | 중복 (아이디/이메일/채널 중복) |
+| `413` | 업로드 파일 크기 초과 |
+| `422` | 요청 본문 검증 실패 — `"<필드> 형식이 올바르지 않습니다."` |
+| `429` | Rate limit 초과 (slowapi, IP 기준) |
+| `503` | DB 일시 오류 |
+
+### Rate Limit (IP 기준)
+
+| 엔드포인트 | 제한 |
+|------------|------|
+| `POST /login` | 10회/분 |
+| `POST /sign-in` | 5회/분 |
+| `POST /refresh` | 30회/분 |
+
+---
+
+## 페이지 라우트 (HTML 서빙)
+
+정적 HTML 페이지를 반환합니다. API라기보다 프론트엔드 진입점입니다.
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| `GET` | `/` | 메인 페이지 (`index.html`) |
+| `GET` | `/player?v=<video_id>` | 플레이어 페이지 (`player.html`) |
+| `GET` | `/setting` | 설정 페이지 (`setting.html`) |
+| `GET` | `/login-page` | 로그인 페이지 (`login.html`) |
+
+정적 자산(CSS/JS)은 `/static/<file>` 에서 서빙됩니다.
+
+---
+
+## 인증 (Auth)
+
+### POST /login
+
+로그인. 성공 시 `access_token` / `refresh_token` 쿠키를 설정합니다.
+
+**요청 본문** (`application/json`)
+
+```json
+{
+  "username": "string",
+  "password": "string"
+}
+```
+
+**응답** `200`
+
+```json
+{ "message": "로그인 성공", "username": "string" }
+```
+
+**에러**
+- `401` — `"아이디 또는 비밀번호가 올바르지 않습니다."` (아이디 없음/비밀번호 불일치 동일 메시지 — 계정 존재 여부 노출 방지)
+- `429` — rate limit (10회/분)
+
+---
+
+### POST /sign-in
+
+회원 가입. 가입 후 백그라운드로 기본 아바타가 생성됩니다.
+
+**요청 본문** (`application/json`)
+
+```json
+{
+  "username": "string",
+  "password": "string",
+  "name": "string",
+  "email": "user@example.com"
+}
+```
+
+**검증 규칙**
+- `password` — UTF-8 기준 72바이트 이하 (bcrypt 제한)
+- `username`, `name` — 공백만으로는 불가 (trim 후 비어있으면 거부)
+- `email` — 이메일 형식
+
+**응답** `200`
+
+```json
+{ "username": "string", "email": "user@example.com" }
+```
+
+**에러**
+- `409` — `"이미 존재하는 아이디입니다."` / `"이미 사용 중인 이메일입니다."`
+- `422` — `"아이디, 비밀번호, 이름, 이메일 형식이 올바르지 않습니다."`
+- `429` — rate limit (5회/분)
+
+---
+
+### POST /refresh
+
+`refresh_token` 쿠키로 새 `access_token`/`refresh_token`을 발급합니다(토큰 회전).
+
+**요청** — 본문 없음. `refresh_token` 쿠키 필요 (`Path=/refresh`).
+
+**응답** `200`
+
+```json
+{ "message": "토큰 갱신 완료" }
+```
+
+**에러**
+- `401` — `"Refresh Token이 없습니다."` / `"올바른 토큰 타입이 아닙니다."` / `"유효하지 않은 토큰입니다."`
+- `429` — rate limit (30회/분)
+
+---
+
+### POST /logout
+
+`access_token` / `refresh_token` 쿠키를 삭제합니다.
+
+**요청** — 본문 없음.
+
+**응답** `200`
+
+```json
+{ "message": "로그아웃 성공" }
+```
+
+---
+
+### GET /me
+
+현재 로그인 사용자 정보를 반환합니다. **인증 필요.**
+
+**응답** `200`
+
+```json
+{
+  "username": "string",
+  "email": "user@example.com",
+  "name": "string",
+  "avatar_url": "https://... (presigned URL) | null",
+  "channel_id": "string | null"
+}
+```
+
+**에러**
+- `401` — `"유효하지 않은 토큰입니다."`
+
+---
+
+## 채널 (Channel)
+
+### POST /channel
+
+로그인 사용자 소유의 채널을 생성합니다. **인증 필요.** 사용자당 채널 1개만 허용됩니다.
+
+**요청 본문** (`multipart/form-data`)
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `avatar` | file | 아니오 | 채널 아바타 이미지 |
+
+**응답** `201`
+
+```json
+{ "id": "string", "name": "string", "owner_id": "string" }
+```
+
+**에러**
+- `401` — 인증 실패
+- `409` — `"이미 채널이 있습니다."`
+
+---
+
+### GET /channel/{channel_id}
+
+채널 상세 + 동영상 목록(페이지네이션). **선택적 인증** — 로그인 사용자가 소유자면 `is_owner: true`.
+
+콘텐츠 협상:
+- `Accept: application/json` → JSON 응답
+- 그 외 → `channel.html`에 데이터를 주입한 HTML 응답 (`window.__CHANNEL_DATA__`)
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int | 1 | 동영상 페이지 번호 |
+
+**응답** `200` (JSON)
+
+```json
+{
+  "id": "string",
+  "name": "string",
+  "description": "string | null",
+  "owner_id": "string",
+  "created_at": "datetime",
+  "video_count": 0,
+  "avatar_url": "presigned URL | null",
+  "subscribe_num": 0,
+  "is_owner": false,
+  "videos": [
+    {
+      "id": "string",
+      "title": "string",
+      "thumbnail_url": "presigned URL | null",
+      "views": 0,
+      "uploaded_at": "datetime",
+      "status": "ready | processing | failed"
+    }
+  ],
+  "total": 0,
+  "page": 1
+}
+```
+
+**에러**
+- `404` — `"채널을 찾을 수 없습니다."`
+
+---
+
+### POST /channel/upload
+
+동영상 업로드 접수. **인증 필요.** 원본만 즉시 저장하고 트랜스코딩(1080/720/480/360p)은 백그라운드에서 수행하므로 `202`를 즉시 반환합니다. 채널이 없으면 자동 생성됩니다.
+
+**요청 본문** (`multipart/form-data`)
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+|------|------|------|--------|------|
+| `file` | file | 예 | — | 동영상 파일 (`video/*` Content-Type 필수) |
+| `title` | string | 예 | — | 제목 |
+| `description` | string | 아니오 | `""` | 설명 |
+| `visibility` | string | 아니오 | `public` | `public` / `unlisted` / `private` (그 외 값은 `public`으로 처리) |
+| `channel` | string | 아니오 | `""` | (예약) |
+| `thumbnail` | file | 아니오 | — | 사용자 지정 썸네일 (없으면 자동 추출). 허용 이미지 타입만. |
+
+**제한**
+- 업로드 최대 크기: 기본 2GB (`MAX_UPLOAD_BYTES` 환경변수로 조정)
+
+**응답** `202`
+
+```json
+{
+  "message": "업로드 접수됨, 처리 중입니다.",
+  "id": "string",
+  "title": "string",
+  "status": "processing"
+}
+```
+
+**에러**
+- `400` — `"동영상 파일만 업로드할 수 있습니다."` / `"지원하지 않는 썸네일 형식입니다."`
+- `401` — 인증 실패
+- `413` — `"파일이 너무 큽니다."`
+- `500` — `"동영상 업로드 중 오류가 발생했습니다."`
+
+> 처리 상태는 `GET /video/{video_id}` 또는 채널 응답의 `status` 필드(`processing` → `ready`/`failed`)로 폴링합니다.
+
+---
+
+## 동영상 (Video)
+
+### GET /videos
+
+공개 동영상 목록(페이지네이션). 인증 불필요.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int | 1 | 페이지 번호 |
+
+**응답** `200`
+
+```json
+{
+  "videos": [
+    {
+      "id": "string",
+      "title": "string",
+      "channel_id": "string",
+      "channel_name": "string",
+      "thumbnail_url": "presigned URL | null",
+      "views": 0
+    }
+  ],
+  "total": 0,
+  "page": 1
+}
+```
+
+---
+
+### GET /video/{video_id}
+
+재생용 메타데이터 + 화질별 presigned URL을 반환합니다. **선택적 인증.**
+
+- `<video>`가 MinIO에서 직접 받도록 presigned URL을 내려줍니다(Range 요청 지원 → 구간 탐색 가능).
+- `private` 영상은 채널 소유자에게만 노출, 그 외에는 존재를 숨기기 위해 `404`.
+- `ready` 영상 조회 시 조회수가 백그라운드에서 1 증가합니다.
+- 아직 `ready`가 아니면(`processing`/`failed`) 상태만 반환합니다.
+
+**응답** `200` — `ready` 상태
+
+```json
+{
+  "id": "string",
+  "title": "string",
+  "status": "ready",
+  "description": "string",
+  "views": 0,
+  "uploaded_at": "datetime",
+  "duration_sec": 0,
+  "channel_id": "string",
+  "channel_name": "string",
+  "channel_avatar": "presigned URL | null",
+  "default_url": "presigned URL | null",
+  "qualities": [
+    { "resolution": 720, "url": "presigned URL" }
+  ]
+}
+```
+
+**응답** `200` — `processing` / `failed` 상태
+
+```json
+{
+  "id": "string",
+  "title": "string",
+  "status": "processing",
+  "default_url": null,
+  "qualities": []
+}
+```
+
+**에러**
+- `404` — `"영상을 찾을 수 없습니다."` (없는 영상 또는 권한 없는 private)
+
+---
+
+### DELETE /video/{video_id}
+
+영상을 삭제합니다. **인증 필요.** 채널 소유자만 삭제할 수 있습니다.
+
+**응답** `204` — 본문 없음
+
+**에러**
+- `401` — 인증 실패
+- `403` — `"삭제 권한이 없습니다."`
+- `404` — `"영상을 찾을 수 없습니다."`
+

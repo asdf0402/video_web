@@ -2,83 +2,16 @@ import logging
 
 from fastapi import HTTPException
 from sqlalchemy import func, update
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
-from ..model.user import UserSignup
-from .database_table.category_table import Category
-from .database_table.channel_table import Channel
-from .database_table.user_table import User
-from .database_table.video_table import Video
-from .database_table.video_variant_table import VideoVariant
-from .database_table.video_like_table import VideoLike
-from .database_table.playlist_video_table import PlaylistVideo
-from .exceptions import UserAlreadyExists
+
+from ..database_table.channel_table import Channel
+from ..database_table.playlist_video_table import PlaylistVideo
+from ..database_table.user_table import User
+from ..database_table.video_like_table import VideoLike
+from ..database_table.video_table import Video
+from ..database_table.video_variant_table import VideoVariant
 
 log = logging.getLogger(__name__)
-
-
-def create_user(session: Session, new: UserSignup, hashed_password: str, avatar_url: str | None = None):
-    if session.exec(select(User).where(User.id == new.username)).first():
-        raise UserAlreadyExists("username")
-    if session.exec(select(User).where(User.email == new.email)).first():
-        raise UserAlreadyExists("email")
-
-    user = User(id=new.username, password=hashed_password, name=new.name, email=new.email, avatar_url=avatar_url)
-    session.add(user)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        if session.exec(select(User).where(User.id == new.username)).first():
-            raise UserAlreadyExists("username")
-        raise UserAlreadyExists("email")
-
-    session.refresh(user)
-    return {"username": user.id, "email": user.email}
-
-
-def get_user_by_id(session: Session, user_id: str) -> User | None:
-    return session.exec(select(User).where(User.id == user_id)).first()
-
-
-def get_or_create_channel(session: Session, owner_id: str) -> Channel:
-    channel = session.exec(select(Channel).where(Channel.owner_id == owner_id)).first()
-    if channel is None:
-        channel = Channel(owner_id=owner_id)
-        session.add(channel)
-        session.flush()
-    return channel
-
-
-def get_or_create_default_category(session: Session, name: str = "미분류") -> Category:
-    category = session.exec(select(Category).where(Category.name == name)).first()
-    if category is None:
-        category = Category(name=name)
-        session.add(category)
-        session.flush()
-    return category
-
-
-def create_channel(session: Session, owner_id: str) -> Channel:
-    if session.exec(select(Channel).where(Channel.owner_id == owner_id)).first():
-        raise HTTPException(status_code=409, detail="이미 채널이 있습니다.")
-    channel = Channel(owner_id=owner_id)
-    session.add(channel)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="이미 채널이 있습니다.")
-    session.refresh(channel)
-    return channel
-
-
-def get_channel_by_id(session: Session, channel_id: str) -> Channel | None:
-    return session.get(Channel, channel_id)
-
-
-def get_channel_by_owner_id(session: Session, owner_id: str) -> Channel | None:
-    return session.exec(select(Channel).where(Channel.owner_id == owner_id)).first()
 
 
 def get_video_by_id(session: Session, video_id: str) -> Video | None:
@@ -88,7 +21,7 @@ def get_video_by_id(session: Session, video_id: str) -> Video | None:
 def increment_view_count(video_id: str):
     # 원자적 단일 UPDATE로 갱신 유실(race)을 막는다. 자체 세션을 여는 이유는
     # 요청 세션이 응답 직후 닫혀 BackgroundTask에서 재사용할 수 없기 때문.
-    from .postgresql_init import postgresql_engine
+    from ..postgresql_init import postgresql_engine
 
     with Session(postgresql_engine) as session:
         session.execute(
@@ -136,12 +69,19 @@ def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12)
     ).all()
     channel_ids = {v.channel_id for v in videos}
     channel_names: dict[str, str] = {}
+    channel_avatars: dict[str, str | None] = {}
     if channel_ids:
-        for ch in session.exec(select(Channel).where(col(Channel.id).in_(list(channel_ids)))).all():
-            owner = session.get(User, ch.owner_id)
-            if owner:
-                channel_names[ch.id] = owner.name
-    return videos, channel_names, total
+        # Channel⨝User 단일 JOIN으로 채널명·아바타를 한 번에 가져온다(채널마다
+        # User를 개별 조회하던 N+1 제거). owner_id는 unique FK라 JOIN이 가볍다.
+        rows = session.exec(
+            select(Channel.id, User.name, User.avatar_url)
+            .join(User, col(Channel.owner_id) == col(User.id))
+            .where(col(Channel.id).in_(list(channel_ids)))
+        ).all()
+        for ch_id, name, avatar in rows:
+            channel_names[ch_id] = name
+            channel_avatars[ch_id] = avatar
+    return videos, channel_names, channel_avatars, total
 
 
 async def delete_video(session: Session, video_id: str):
@@ -150,7 +90,7 @@ async def delete_video(session: Session, video_id: str):
     # 않는 객체/문서 삭제는 no-op)하므로, 어느 외부 단계가 실패해도 PG 레코드가 남아 같은
     # video_id로 안전하게 재시도할 수 있다. 마지막 PG 커밋만 실패하면 객체가 이미 지워진
     # tombstone 레코드가 남는데, 이 역시 재시도 시 idempotent 외부 삭제 후 정리된다.
-    from . import minio_logic as minio, mongodb_logic as mongodb
+    from .. import minio_logic as minio, mongodb_logic as mongodb
 
     # 존재 확인은 가장 먼저. 레코드는 권한 검사 및 재시도를 위해 마지막까지 유지한다.
     video = session.get(Video, video_id)

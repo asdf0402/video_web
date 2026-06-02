@@ -1,4 +1,4 @@
-from .mongodb_init import get_database
+from ..mongodb_init import get_database
 
 
 async def delete_video_documents(video_id: str) -> None:
