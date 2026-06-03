@@ -11,15 +11,23 @@ log = logging.getLogger(__name__)
 
 def create_channel(session: Session, current_user, form: ChannelCreateForm) -> dict:
     """로그인 사용자 소유의 채널을 생성한다. 아바타가 첨부되면 MinIO에 올리고 소유 유저의
-    avatar_url(=프로필 아바타)을 갱신한다. 채널 아바타는 유저 아바타와 단일 소스로 공유된다."""
-    channel = postgresql.create_channel(session, current_user.id)
+    avatar_url(=프로필 아바타)을 갱신한다. 채널 아바타는 유저 아바타와 단일 소스로 공유된다.
+
+    MinIO 업로드를 채널 생성 커밋보다 먼저 수행하고, avatar_url 갱신을 채널 INSERT와
+    같은 트랜잭션(아래 create_channel의 단일 commit)에 묶는다. 이렇게 하면 MinIO가
+    실패해도 채널이 만들어지지 않으므로(=DB 변경 없음) 사용자가 재시도로 곧장 복구할 수
+    있다. 예전처럼 채널을 먼저 커밋한 뒤 아바타를 올리면, 업로드 실패 시 채널만 남아
+    재시도가 409로 막혀 사용자가 갇히는 문제가 있었다."""
     if form.avatar and form.avatar.filename:
+        # 이미 채널이 있으면 어차피 아래에서 409이므로 불필요한 업로드를 피한다.
+        if postgresql.get_channel_by_owner_id(session, current_user.id):
+            raise HTTPException(status_code=409, detail="이미 채널이 있습니다.")
         key = minio.upload_user_avatar(current_user.id, form.avatar)
         owner = postgresql.get_user_by_id(session, current_user.id)
         if owner:
             owner.avatar_url = key
-            session.add(owner)
-            session.commit()
+            session.add(owner)  # 커밋은 create_channel이 한 번만 수행한다.
+    channel = postgresql.create_channel(session, current_user.id)
     return {"id": channel.id, "name": current_user.name, "owner_id": channel.owner_id}
 
 

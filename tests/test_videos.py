@@ -142,12 +142,17 @@ def patch_delete(monkeypatch):
     monkeypatch.setattr(mongodb_logic, "delete_video_documents", _adelete)
 
 
-def test_delete_video_by_owner(auth_client, db_session, patch_delete):
+def test_delete_video_by_owner(auth_client, db_session, patch_delete, patch_external):
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username)
+    # 삭제 전 피드를 캐시에 채운다(영상이 포함된 상태).
+    assert any(v["id"] == video.id for v in client.get("/videos").json()["videos"])
+
     assert client.delete(f"/video/{video.id}").status_code == 204
     # 삭제 후엔 조회 404.
     assert client.get(f"/video/{video.id}").status_code == 404
+    # 삭제가 피드 캐시를 무효화해, 깨진 썸네일 카드로 남지 않는다.
+    assert all(v["id"] != video.id for v in client.get("/videos").json()["videos"])
 
 
 def test_delete_video_by_non_owner_forbidden(auth_client, db_session, patch_delete):

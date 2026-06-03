@@ -77,6 +77,34 @@ def test_create_channel_with_avatar_updates_user(auth_client, db_session, monkey
     assert db_session.get(User, username).avatar_url == f"avatars/{username}.jpg"
 
 
+def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_session, monkeypatch):
+    # 아바타 업로드(MinIO)가 실패하면 채널도 생성되지 않아야 한다(단일 트랜잭션).
+    # 그래야 사용자가 재시도로 복구할 수 있고 409에 갇히지 않는다.
+    client, username = auth_client
+
+    def boom(user_id, f):
+        raise RuntimeError("MinIO down")
+
+    monkeypatch.setattr(minio_logic, "upload_user_avatar", boom)
+    # TestClient는 서버 예외를 그대로 재전파한다(실서버에선 500).
+    with pytest.raises(RuntimeError):
+        client.post(
+            "/channel",
+            files={"avatar": ("pic.jpg", b"\xff\xd8\xff", "image/jpeg")},
+        )
+    db_session.expire_all()
+    # 채널도 avatar_url도 남아있지 않아야 한다.
+    assert db_session.get(User, username).avatar_url is None
+    from sqlmodel import select
+    assert db_session.exec(select(Channel).where(Channel.owner_id == username)).first() is None
+
+    # 재시도(아바타 없이)는 409가 아니라 201로 성공해야 한다.
+    monkeypatch.setattr(
+        minio_logic, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
+    )
+    assert client.post("/channel").status_code == 201
+
+
 # ── 조회 ─────────────────────────────────────────────────
 
 def test_get_channel_not_found(client: TestClient):

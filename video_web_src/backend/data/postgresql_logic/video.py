@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
@@ -97,8 +98,10 @@ async def delete_video(session: Session, video_id: str):
     if video is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
 
+    # 동기 boto3 네트워크 호출이라 이벤트 루프를 막지 않도록 스레드풀에서 실행한다
+    # (이 라우트는 MongoDB await 때문에 async지만, sync I/O는 다른 라우트와 동일하게 오프로드).
     try:
-        minio.delete_video_objects(video_id)
+        await run_in_threadpool(minio.delete_video_objects, video_id)
     except Exception:
         log.exception("delete_video 실패 [MinIO] video_id=%s", video_id)
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
@@ -109,6 +112,13 @@ async def delete_video(session: Session, video_id: str):
         log.exception("delete_video 실패 [MongoDB] video_id=%s", video_id)
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MongoDB)")
 
+    # 동기 DB 삭제·커밋도 스레드풀에서 실행한다(헬퍼가 자체적으로 rollback/HTTPException 처리).
+    await run_in_threadpool(_delete_video_rows, session, video)
+
+
+def _delete_video_rows(session: Session, video: Video) -> None:
+    """Video와 이를 참조하는 FK 행을 한 트랜잭션으로 삭제한다(동기 — 스레드풀에서 호출)."""
+    video_id = video.id
     try:
         # Video를 참조하는 FK 행을 먼저 지운다(캐스케이드 미설정 → 명시 삭제 필요).
         # ORM relationship이 없어 삭제 순서가 자동 보장되지 않으므로 flush로 먼저 확정한다.

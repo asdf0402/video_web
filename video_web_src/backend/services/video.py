@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from ..cache import TTLCache
@@ -102,10 +103,21 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
 
 async def delete_video_owned(session: Session, video_id: str, current_user):
     """채널 소유자만 자신의 영상을 삭제할 수 있도록 권한을 검사한 뒤 정리한다."""
-    video = postgresql.get_video_by_id(session, video_id)
+    # 권한 검사용 동기 DB 읽기는 한 번의 스레드풀 hop으로 묶어 이벤트 루프를 막지 않는다.
+    video, channel = await run_in_threadpool(_load_video_and_channel, session, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-    channel = postgresql.get_channel_by_id(session, video.channel_id)
     if channel is None or channel.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="삭제 권한이 없습니다.")
     await postgresql.delete_video(session, video_id)
+    # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
+    _feed_cache.clear()
+
+
+def _load_video_and_channel(session: Session, video_id: str):
+    """삭제 권한 검사에 필요한 video·channel을 함께 조회한다(동기 — 스레드풀에서 호출)."""
+    video = postgresql.get_video_by_id(session, video_id)
+    if video is None:
+        return None, None
+    channel = postgresql.get_channel_by_id(session, video.channel_id)
+    return video, channel
