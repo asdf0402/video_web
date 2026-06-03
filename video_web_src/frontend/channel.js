@@ -139,9 +139,13 @@ async function loadManageVideos() {
 }
 
 // ── Channel init ───────────────────────────────────────────────
-function initChannel() {
-    const ch = window.__CHANNEL_DATA__;
-    if (!ch) {
+async function initChannel() {
+    let ch;
+    try {
+        const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}?page=1`, { headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error();
+        ch = await res.json();
+    } catch {
         showToast('채널을 찾을 수 없습니다.');
         setTimeout(() => { location.href = '/'; }, 1500);
         return;
@@ -150,7 +154,7 @@ function initChannel() {
 
     const avatarEl = document.getElementById('channel-avatar');
     if (ch.avatar_url) {
-        avatarEl.style.cssText = `background-image:url(${esc(ch.avatar_url)});background-size:cover;background-position:center`;
+        avatarEl.style.cssText = `background-image:url("${ch.avatar_url}");background-size:cover;background-position:center`;
         avatarEl.textContent = '';
     } else {
         avatarEl.textContent = (ch.name?.[0] ?? '?').toUpperCase();

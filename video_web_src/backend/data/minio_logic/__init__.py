@@ -1,6 +1,6 @@
 """MinIO 객체 스토리지 접근 로직.
 
-도메인별 모듈(objects/video/channel)로 나뉘어 있으며, 기존 호출부
+도메인별 모듈(objects/video/user_avatar)로 나뉘어 있으며, 기존 호출부
 (`from ..data import minio_logic as minio` → `minio.xxx()`) 호환을 위해
 여기서 전부 re-export 한다.
 """

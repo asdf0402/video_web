@@ -1,8 +1,7 @@
-import json as json_module
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 
 from .paths import FRONTEND_DIR
 from ..model import VideoUploadForm, ChannelCreateForm
@@ -31,23 +30,12 @@ def get_channel(
     page: int = 1,
     current_user=Depends(auth.get_current_user_optional),
 ):
-    data = channel_service.get_channel_data(session, channel_id, page, current_user)
-
+    # JSON 요청(channel.js의 fetch)에는 데이터를, 브라우저 내비게이션에는 빈 채널 페이지를
+    # 돌려준다. 데이터는 채널 페이지가 로드된 뒤 channel.js가 같은 경로로 fetch해 채운다.
     if "application/json" in request.headers.get("accept", ""):
-        return data
+        return channel_service.get_channel_data(session, channel_id, page, current_user)
 
-    html = (FRONTEND_DIR / "channel.html").read_text()
-    # json.dumps는 </, U+2028/U+2029를 이스케이프하지 않으므로 인라인 <script> 컨텍스트를
-    # 탈출하는 저장형 XSS가 가능하다. 끼워 넣기 전에 스크립트 탈출 시퀀스를 무력화한다.
-    payload = (
-        json_module.dumps(data, default=str)
-        .replace("</", "<\\/")
-        .replace("", "\\u2028")
-        .replace("", "\\u2029")
-    )
-    script = f"<script>window.__CHANNEL_DATA__ = {payload};</script>"
-    html = html.replace('</head>', script + '\n</head>')
-    return HTMLResponse(html)
+    return FileResponse(FRONTEND_DIR / "channel.html")
 
 
 #-----------------------비디오 업로드--------------------#
@@ -64,6 +52,6 @@ def upload_video(
     # 이벤트 루프를 막지 않는다. 트랜스코딩은 응답 후 백그라운드에서 수행한다.
     cl = request.headers.get("content-length")
     content_length = int(cl) if cl and cl.isdigit() else None
-    result = video_service.create_video_upload(session, current_user, form, content_length)
-    background_tasks.add_task(video_service.process_video, result["id"])
+    result = video_service.create_video_upload(session, current_user, form, content_length)     #/services/upload.py
+    background_tasks.add_task(video_service.process_video, result["id"])    #/services/upload.py
     return result
