@@ -49,6 +49,9 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "avatar_url": minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "subscribe_num": channel.subscribe_num,
         "is_owner": current_user is not None and channel.owner_id == current_user.id,
+        "is_subscribed": postgresql.is_subscribed(
+            session, current_user.id if current_user else None, channel.id
+        ),
         "videos": [
             {
                 "id": v.id,
@@ -63,3 +66,18 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "total": total,
         "page": page,
     }
+
+
+def set_subscription(session: Session, channel_id: str, current_user, subscribed: bool) -> dict:
+    """현재 유저의 채널 구독을 추가/취소한다. 없는 채널이면 404, 본인 채널이면 400.
+    갱신된 구독 상태와 구독자 수를 반환한다."""
+    channel = postgresql.get_channel_by_id(session, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
+    if channel.owner_id == current_user.id:
+        raise HTTPException(status_code=400, detail="자신의 채널은 구독할 수 없습니다.")
+    if subscribed:
+        count = postgresql.subscribe(session, current_user.id, channel_id)
+    else:
+        count = postgresql.unsubscribe(session, current_user.id, channel_id)
+    return {"subscribed": subscribed, "subscribe_num": count}

@@ -38,3 +38,21 @@ async def delete_video(
     # MongoDB 정리(await)를 포함하므로 이 라우트는 async로 둔다.
     await video_service.delete_video_owned(session, video_id, current_user)
     return Response(status_code=204)
+
+
+@router.post("/video/{video_id}/like")
+def like_video(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return video_service.set_video_like(session, video_id, current_user, True)
+
+
+@router.delete("/video/{video_id}/like")
+def unlike_video(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return video_service.set_video_like(session, video_id, current_user, False)

@@ -201,7 +201,41 @@ function populateMeta(data) {
         avatar.style.backgroundSize = 'cover';
         avatar.style.backgroundPosition = 'center';
     }
+    setLikeState(data.like_count || 0, !!data.liked);
 }
+
+// === 좋아요 ===
+const likeBtn = document.getElementById('like-btn');
+const likeCountEl = document.getElementById('like-count');
+let currentLiked = false;
+
+function setLikeState(count, liked) {
+    currentLiked = liked;
+    likeCountEl.textContent = count > 0 ? count.toLocaleString() : '';
+    likeBtn.classList.toggle('liked', liked);
+    likeBtn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+}
+
+likeBtn.addEventListener('click', async () => {
+    if (!currentVideoId) return;
+    likeBtn.disabled = true;
+    try {
+        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}/like`, {
+            method: currentLiked ? 'DELETE' : 'POST',
+        });
+        if (res.status === 401) {
+            location.href = '/login-page';
+            return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        setLikeState(data.like_count || 0, !!data.liked);
+    } catch (err) {
+        console.error(err);
+    } finally {
+        likeBtn.disabled = false;
+    }
+});
 
 function showError(message) {
     document.querySelector('.video-title').textContent = message;

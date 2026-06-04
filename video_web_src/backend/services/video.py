@@ -85,6 +85,9 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
         default_url = qualities[0]["url"] if qualities else None
 
     owner = postgresql.get_user_by_id(session, channel.owner_id) if channel else None
+    like_count, liked = postgresql.get_like_state(
+        session, video_id, current_user.id if current_user else None
+    )
     return {
         "id": video.id,
         "title": video.title,
@@ -98,7 +101,17 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
         "channel_avatar": minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "default_url": default_url,
         "qualities": qualities,
+        "like_count": like_count,
+        "liked": liked,
     }
+
+
+def set_video_like(session: Session, video_id: str, current_user, liked: bool) -> dict:
+    """현재 유저의 좋아요를 추가/제거한다. 없는 영상이면 404. 갱신된 상태를 반환한다."""
+    if postgresql.get_video_by_id(session, video_id) is None:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    like_count = postgresql.set_like(session, current_user.id, video_id, liked)
+    return {"liked": liked, "like_count": like_count}
 
 
 async def delete_video_owned(session: Session, video_id: str, current_user):
