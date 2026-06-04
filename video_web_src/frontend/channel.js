@@ -188,7 +188,7 @@ async function initChannel() {
     }
 
     setupTabs();
-    setupSubscribeToggle();
+    setupSubscribeToggle(ch.is_subscribed);
 
     // 통합 응답에 담겨 온 첫 페이지 영상을 바로 채운다 (별도 호출 없음)
     totalVideos = ch.total;
@@ -236,13 +236,43 @@ function setupTabs() {
 }
 
 // ── Subscribe toggle ───────────────────────────────────────────
-function setupSubscribeToggle() {
+function applySubState(subBtn, subscribed) {
+    subBtn.classList.toggle('subscribed', subscribed);
+    subBtn.textContent = subscribed ? '구독 중' : '구독';
+    subBtn.setAttribute('aria-pressed', subscribed ? 'true' : 'false');
+}
+
+function setupSubscribeToggle(initialSubscribed) {
     const subBtn = document.getElementById('subBtn');
     if (!subBtn) return;
-    subBtn.addEventListener('click', () => {
-        const subscribed = subBtn.classList.toggle('subscribed');
-        subBtn.textContent = subscribed ? '구독 중' : '구독';
-        subBtn.setAttribute('aria-pressed', subscribed ? 'true' : 'false');
+    // 소유자에게는 구독 버튼을 숨긴다(자기 채널은 구독 불가).
+    if (IS_OWNER) {
+        subBtn.hidden = true;
+        return;
+    }
+    let subscribed = !!initialSubscribed;
+    applySubState(subBtn, subscribed);
+    subBtn.addEventListener('click', async () => {
+        subBtn.disabled = true;
+        try {
+            const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}/subscribe`, {
+                method: subscribed ? 'DELETE' : 'POST',
+            });
+            if (res.status === 401) {
+                location.href = '/login-page';
+                return;
+            }
+            if (!res.ok) return;
+            const data = await res.json();
+            subscribed = !!data.subscribed;
+            applySubState(subBtn, subscribed);
+            document.getElementById('channel-subs').textContent =
+                `구독자 ${(data.subscribe_num ?? 0).toLocaleString()}명`;
+        } catch (err) {
+            console.error(err);
+        } finally {
+            subBtn.disabled = false;
+        }
     });
 }
 

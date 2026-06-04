@@ -38,6 +38,24 @@ def get_channel(
     return FileResponse(FRONTEND_DIR / "channel.html")
 
 
+@router.post("/channel/{channel_id}/subscribe")
+def subscribe_channel(
+    channel_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return channel_service.set_subscription(session, channel_id, current_user, True)
+
+
+@router.delete("/channel/{channel_id}/subscribe")
+def unsubscribe_channel(
+    channel_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return channel_service.set_subscription(session, channel_id, current_user, False)
+
+
 #-----------------------비디오 업로드--------------------#
 
 @router.post("/channel/upload", status_code=202)

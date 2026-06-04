@@ -299,6 +299,15 @@ header {
     background-color: #e5e5e5;
 }
 
+.action-btn.liked {
+    background-color: #def1ff;
+    color: #065fd4;
+}
+
+.action-btn.liked:hover {
+    background-color: #cce6ff;
+}
+
 .video-description {
     font-size: 14px;
     line-height: 1.5;

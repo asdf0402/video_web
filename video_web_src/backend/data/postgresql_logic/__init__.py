@@ -12,6 +12,7 @@ from .channel import (
     get_channel_by_owner_id,
     get_or_create_channel,
 )
+from .subscription import is_subscribed, subscribe, unsubscribe
 from .user import create_user, get_user_by_id
 from .video import (
     delete_video,
@@ -21,6 +22,7 @@ from .video import (
     get_video_variants,
     increment_view_count,
 )
+from .video_like import get_like_state, set_like
 
 __all__ = [
     "create_channel",
@@ -29,6 +31,7 @@ __all__ = [
     "get_channel_by_id",
     "get_channel_by_owner_id",
     "get_channel_videos_page",
+    "get_like_state",
     "get_or_create_channel",
     "get_or_create_default_category",
     "get_public_videos_page",
@@ -36,4 +39,8 @@ __all__ = [
     "get_video_by_id",
     "get_video_variants",
     "increment_view_count",
+    "is_subscribed",
+    "set_like",
+    "subscribe",
+    "unsubscribe",
 ]
