@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A video web application with a Korean-language UI: a FastAPI backend and a plain HTML/CSS/JS frontend (no framework or bundler). Users sign up/log in (JWT in httponly cookies), create a channel, upload videos, and stream them. Uploaded videos are transcoded with ffmpeg into multiple resolutions (1080/720/480/360p) with auto-extracted thumbnails, and served via presigned URLs. Data is split across three stores: PostgreSQL (relational), MinIO (object storage for media), and MongoDB (documents).
+A video web application with a Korean-language UI: a FastAPI backend and a plain HTML/CSS/JS frontend (no framework or bundler). Users sign up/log in (JWT in httponly cookies), create a channel, upload videos, stream them, like videos, and subscribe to channels. Uploaded videos are transcoded with ffmpeg into multiple resolutions (1080/720/480/360p) with auto-extracted thumbnails, and served via presigned URLs. Data is split across three stores: PostgreSQL (relational), MinIO (object storage for media), and MongoDB (documents).
 
 ## Tech Stack
 
@@ -52,23 +52,23 @@ The backend is layered by responsibility, and within each layer files are named 
 - `main.py` — FastAPI app. `lifespan` startup runs `create_db_and_tables()`, `create_indexes()` (Mongo), `ensure_bucket()` (MinIO), and `reap_stuck_processing_videos()`. Registers exception handlers (`UserAlreadyExists`→409, `RequestValidationError`→Korean 422 message, `SQLAlchemyError`→503), wires the slowapi limiter, mounts `/static`, and includes the `web` router. HTML pages are served by explicit routes (not StaticFiles) to avoid duplicate URLs.
 
 **`web/` — routers (thin; each returns a ready-to-serialize dict from a service), aggregated in `web/__init__.py`**
-- `pages.py` — HTML page routes: `GET /`, `/player`, `/setting`, `/login-page`.
+- `pages.py` — HTML page routes: `GET /`, `/setting`, `/login-page`.
 - `auth.py` — `POST /login`, `/refresh`, `/logout`, `/sign-in`, `GET /me` (login/sign-in/refresh are rate-limited).
-- `channel.py` — `POST /channel`, `GET /channel/{channel_id}` (returns `channel.html` or JSON via `Accept` header; injects `window.__CHANNEL_DATA__` with script-escaping), `POST /channel/upload`.
-- `video.py` — `GET /videos` (home feed), `GET /video/{video_id}` (playback; increments view count in a background task), `DELETE /video/{video_id}`.
+- `channel.py` — `POST /channel`, `GET /channel/{channel_id}` (one endpoint serves both: `channel.html` for browser navigation, or JSON when the request sends `Accept: application/json` — `channel.js` fetches the same path to fill the page), `POST`/`DELETE /channel/{channel_id}/subscribe` (subscribe/unsubscribe), `POST /channel/upload`.
+- `video.py` — `GET /videos` (home feed), `GET /video/{video_id}` (same single-endpoint `Accept` split as channel: `player.html` for browser navigation, JSON playback data otherwise; increments view count for `ready` videos in a background task on the JSON path), `DELETE /video/{video_id}`, `POST`/`DELETE /video/{video_id}/like` (like/unlike).
 - `paths.py` — `FRONTEND_DIR` constant shared by page-serving routes.
 
 **`services/` — business logic (domain-named)**
 - `auth.py` — JWT access/refresh tokens, `login()`, `register_user()`, `get_current_user()` / `get_current_user_optional()`, `refresh_access_token()` (with refresh-token rotation). Cookies are httponly + samesite=lax; refresh cookie scoped to `/refresh`.
 - `security.py` — `hash_password()` / `verify_password()` (passlib bcrypt).
 - `avatar.py` — generates a default avatar image (Pillow) and uploads it in a background task on signup.
-- `channel.py` — `create_channel()`, `get_channel_data()`.
-- `video.py` — `get_videos_feed()` (builds the home-feed response dict; served from a shared `TTLCache` keyed by page), `get_playback_data()`, `delete_video_owned()`.
+- `channel.py` — `create_channel()`, `get_channel_data()`, `set_subscription()`.
+- `video.py` — `get_videos_feed()` (builds the home-feed response dict; served from a shared `TTLCache` keyed by page), `get_playback_data()`, `set_video_like()`, `delete_video_owned()`.
 - `upload.py` — `create_video_upload()` (fast path: stream raw to MinIO with a size cap, create `Video(status="processing")`), `process_video()` (background: ffmpeg transcode → variants/thumbnail → `status="ready"`), `reap_stuck_processing_videos()` (recover videos stuck in `processing` after a worker restart).
 - `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
 
 **`data/` — storage access, one init module + logic package per store**
-- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `database_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
+- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `database_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
 - MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
 - MongoDB: `mongodb_init.py` + `mongodb_logic/` (`video` documents).
 - `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
@@ -85,8 +85,8 @@ The backend is layered by responsibility, and within each layer files are named 
 CSS/JS assets are served at `/static/<file>` by FastAPI; all HTML `<link>` and `<script>` refs use `/static/` absolute paths. There is no bundler or build step — edit HTML/CSS/JS directly.
 
 - `index.html` + `index.css` + `index.js` — Home page (served at `/`). Fixed top search bar, fixed bottom nav (카테고리, 핫한 동영상, 홈, 구독, 라이브러리), and a video grid that fetches `GET /videos`.
-- `channel.html` + `channel.css` + `channel.js` — Channel page, served by `GET /channel/{id}` with data injected as `window.__CHANNEL_DATA__`. Compact horizontal banner (avatar / name / sub-info / 구독 button) plus tabs (동영상/재생목록/게시판/소개/채널 관리). The "채널 관리" tab is owner-only.
-- `player.html` + `player.css` + `player.js` — Video player; receives the video id via `?v=VIDEO_ID` and fetches `GET /video/{id}`.
+- `channel.html` + `channel.css` + `channel.js` — Channel page, served by `GET /channel/{id}` (static HTML); `channel.js` reads the channel id from the URL path and fetches the same path with `Accept: application/json` to populate it. Compact horizontal banner (avatar / name / sub-info / 구독 button) plus tabs (동영상/재생목록/게시판/소개/채널 관리). The "채널 관리" tab is owner-only.
+- `player.html` + `player.css` + `player.js` — Video player, served by `GET /video/{id}` (same single-endpoint pattern as channel — there is no separate `/player` route); `player.js` reads the video id from the URL path and fetches the same path with `Accept: application/json`. Supports per-quality switching, a like button, and presigned-URL refresh on source-load failure (403 expiry).
 - `setting.html` + `setting.js` — Settings page; settings persisted to `localStorage` under key `vw_settings`.
 - `login.html` + `login.css` + `login.js` + `auth.css` + `auth.js` — Login/signup page (served at `/login-page`).
 

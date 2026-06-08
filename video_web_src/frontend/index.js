@@ -56,7 +56,7 @@ function createCard(video) {
     const card = document.createElement(hasId ? 'a' : 'div');
     card.className = 'video-card';
     if (hasId) {
-        card.href = `/player?v=${encodeURIComponent(video.id)}`;
+        card.href = `/video/${encodeURIComponent(video.id)}`;
         card.target = '_blank';
         card.rel = 'noopener';
     }

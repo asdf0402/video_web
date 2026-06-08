@@ -1,7 +1,7 @@
 """좋아요(👍) 라우트 — auth_client + 인메모리 SQLite 통합 테스트."""
 from fastapi.testclient import TestClient
 
-from .test_videos import _seed_video, patch_external  # noqa: F401  (fixture re-export)
+from .test_videos import JSON, _seed_video, patch_external  # noqa: F401  (fixture re-export)
 
 
 # ── 좋아요 추가/취소 ─────────────────────────────────────
@@ -44,13 +44,13 @@ def test_playback_includes_like_state(auth_client, db_session, patch_external):
     _, video = _seed_video(db_session, owner_id="someone", status="ready")
 
     # 좋아요 전: like_count=0, liked=False.
-    before = client.get(f"/video/{video.id}").json()
+    before = client.get(f"/video/{video.id}", headers=JSON).json()
     assert before["like_count"] == 0
     assert before["liked"] is False
 
     client.post(f"/video/{video.id}/like")
 
-    after = client.get(f"/video/{video.id}").json()
+    after = client.get(f"/video/{video.id}", headers=JSON).json()
     assert after["like_count"] == 1
     assert after["liked"] is True
 
@@ -58,6 +58,6 @@ def test_playback_includes_like_state(auth_client, db_session, patch_external):
 def test_playback_like_count_anonymous(client: TestClient, db_session, patch_external):
     # 비로그인 조회에서도 like_count는 보이고 liked는 항상 False.
     _, video = _seed_video(db_session, status="ready")
-    data = client.get(f"/video/{video.id}").json()
+    data = client.get(f"/video/{video.id}", headers=JSON).json()
     assert data["like_count"] == 0
     assert data["liked"] is False

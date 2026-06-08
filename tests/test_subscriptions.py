@@ -1,7 +1,11 @@
 """구독/구독취소 라우트 — auth_client + 인메모리 SQLite 통합 테스트."""
 from fastapi.testclient import TestClient
+from sqlalchemy import Update, text
 
 from video_web_src.backend.data.database_table.channel_table import Channel
+from video_web_src.backend.data.database_table.subscription_table import Subscription
+from video_web_src.backend.data.database_table.user_table import User
+from video_web_src.backend.data.postgresql_logic.subscription import unsubscribe
 
 from .test_channels import JSON, _seed_channel_with_video, patch_presign  # noqa: F401
 
@@ -69,3 +73,52 @@ def test_channel_data_is_subscribed_false_for_anonymous(client: TestClient, db_s
     channel = _seed_channel_with_video(db_session, "someone")
     data = client.get(f"/channel/{channel.id}", headers=JSON).json()
     assert data["is_subscribed"] is False
+
+
+# ── 동시 구독취소 카운터 정합성(회귀) ─────────────────────
+
+def test_unsubscribe_does_not_decrement_when_row_already_deleted(db_session, monkeypatch):
+    """회귀: 다른 요청이 먼저 지운 구독 행을 그대로 들고 있는 세션이 구독취소해도
+    subscribe_num을 깎으면 안 된다.
+
+    동시 구독취소 두 건이 같은 구독 행을 보면 실제 삭제는 한 번뿐인데, 수정 전 코드는 캐시된
+    stale 행을 보고 양쪽 모두 무조건 -1 UPDATE를 실행해 카운터가 두 번 감소(드리프트)했다.
+    수정 후엔 '실제로 삭제한 행 수(rowcount)'가 0이면 감소 UPDATE 자체를 실행하지 않는다
+    (subscribe()가 INSERT 성공 시에만 +1 하는 것과 대칭).
+
+    인메모리 SQLite(StaticPool)로는 진짜 동시성을 못 내므로, 세션이 구독 행을 캐시한 뒤 그
+    행을 ORM 밖(raw SQL)에서 지워 '다른 요청이 먼저 구독취소를 끝낸' 상태를 결정적으로
+    만든다. 카운터 최종값은 ORM autoflush 내부 동작에 따라 흔들리므로, 더 단단한 신호인
+    '감소 UPDATE가 실행됐는가'를 직접 감시한다."""
+    channel = _seed_channel_with_video(db_session, "owner")
+    db_session.add(User(id="viewer", password="x", name="뷰어", email="viewer@example.com"))
+    db_session.add(Subscription(user_id="viewer", channel_id=channel.id))
+    ch = db_session.get(Channel, channel.id)
+    ch.subscribe_num = 2
+    db_session.add(ch)
+    db_session.commit()
+
+    # 세션이 '구독 중'으로 관측해 구독 행을 세션 캐시(identity-map)에 적재한다. identity-map은
+    # 약한 참조라 GC되면 evict되므로, stale 상태를 결정적으로 만들려면 강한 참조를 붙들어 둔다.
+    cached_sub = db_session.get(Subscription, ("viewer", channel.id))
+    assert cached_sub is not None
+    # 다른 요청이 먼저 그 행을 지운 상황을 흉내 낸다(이 세션 캐시엔 cached_sub가 그대로 남는다).
+    db_session.execute(
+        text("DELETE FROM subscription WHERE user_id=:uid AND channel_id=:cid"),
+        {"uid": "viewer", "cid": channel.id},
+    )
+
+    # subscribe_num을 깎는 UPDATE가 실행되는지 감시한다. 지운 행이 없으면 실행되면 안 된다.
+    decrement_updates = []
+    real_execute = db_session.execute
+
+    def spy(statement, *args, **kwargs):
+        if isinstance(statement, Update):
+            decrement_updates.append(statement)
+        return real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", spy)
+    unsubscribe(db_session, "viewer", channel.id)
+
+    assert cached_sub is not None  # GC 방지로 강한 참조를 unsubscribe 호출 시점까지 유지
+    assert decrement_updates == [], "지운 구독 행이 없는데 subscribe_num을 감소시켰다(동시 구독취소 드리프트)"

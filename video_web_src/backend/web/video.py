@@ -1,6 +1,7 @@
-from fastapi import APIRouter, BackgroundTasks, Depends
-from fastapi.responses import Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import FileResponse, Response
 
+from .paths import FRONTEND_DIR
 from ..services import auth
 from ..services import video as video_service
 from ..data.postgresql_init import SessionDep
@@ -17,10 +18,16 @@ def get_videos(session: SessionDep, page: int = 1):
 @router.get("/video/{video_id}")
 def get_video_playback(
     video_id: str,
+    request: Request,
     session: SessionDep,
     background_tasks: BackgroundTasks,
     current_user=Depends(auth.get_current_user_optional),
 ):
+    # JSON 요청(player.js의 fetch)에는 재생 데이터를, 브라우저 내비게이션에는 플레이어
+    # 페이지를 돌려준다. 데이터는 페이지가 로드된 뒤 player.js가 같은 경로로 fetch해 채운다.
+    if "application/json" not in request.headers.get("accept", ""):
+        return FileResponse(FRONTEND_DIR / "player.html")
+
     data = video_service.get_playback_data(session, video_id, current_user)
     # 조회수 증가는 응답 경로에서 분리해 원자적 UPDATE로 집계한다.
     # (재생 가능한 ready 영상만 집계 — 처리중/실패 영상은 제외)

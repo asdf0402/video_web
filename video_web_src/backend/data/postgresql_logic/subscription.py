@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
@@ -36,15 +36,25 @@ def subscribe(session: Session, user_id: str, channel_id: str) -> int:
 
 
 def unsubscribe(session: Session, user_id: str, channel_id: str) -> int:
-    """구독을 취소한다(구독 중이 아니면 무시). 갱신 후 구독자 수를 반환."""
-    sub = session.get(Subscription, (user_id, channel_id))
-    if sub is not None:
-        session.delete(sub)
-        # subscribe_num이 0 밑으로 내려가지 않도록 가드한다.
+    """구독을 취소한다(구독 중이 아니면 무시). 갱신 후 구독자 수를 반환.
+
+    구독 행이 '실제로 삭제됐을 때만'(rowcount) subscribe_num을 감소시킨다. 같은 유저의 동시
+    구독취소 두 건이 같은 행을 보고 각각 카운터를 줄여 드리프트가 나던 문제를 막는다 — 삭제는
+    한 트랜잭션에서만 성공하고, 나머지는 rowcount 0이라 카운터를 건드리지 않는다. ORM
+    session.delete 대신 Core DELETE를 쓰는 이유이기도 하다(이미 지워진 행을 삭제해도 예외
+    없이 rowcount 0). subscribe()가 INSERT 성공 시에만 +1 하는 것과 대칭이다."""
+    deleted = session.execute(
+        delete(Subscription).where(
+            Subscription.user_id == user_id,
+            Subscription.channel_id == channel_id,
+        )
+    ).rowcount
+    if deleted:
+        # subscribe_num이 0 밑으로 내려가지 않도록 가드한다(방어적).
         session.execute(
             update(Channel)
             .where(Channel.id == channel_id, Channel.subscribe_num > 0)
             .values(subscribe_num=Channel.subscribe_num - 1)
         )
-        session.commit()
+    session.commit()
     return _subscribe_num(session, channel_id)

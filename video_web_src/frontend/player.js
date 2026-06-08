@@ -242,14 +242,14 @@ function showError(message) {
 }
 
 async function loadVideo() {
-const id = new URLSearchParams(location.search).get('v');
+    const id = decodeURIComponent(location.pathname.split('/')[2] ?? '');
     if (!id) {
         showError('영상을 찾을 수 없습니다.');
         return;
     }
     currentVideoId = id;
     try {
-        const res = await fetch(`/video/${encodeURIComponent(id)}`);
+        const res = await fetch(`/video/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
         if (!res.ok) {
             showError(res.status === 404 ? '영상을 찾을 수 없습니다.' : '영상을 불러오지 못했습니다.');
             return;
@@ -286,7 +286,7 @@ async function refreshAndResume() {
     const time = video.currentTime;
     const wasPlaying = !video.paused;
     try {
-        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`);
+        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`, { headers: { Accept: 'application/json' } });
         if (!res.ok) return;
         const data = await res.json();
         const qualities = data.qualities || [];

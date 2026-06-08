@@ -11,6 +11,10 @@ from video_web_src.backend.data.database_table.video_table import Video
 from video_web_src.backend.data.database_table.video_variant_table import VideoVariant
 
 
+# GET /video/{id}는 채널처럼 Accept 헤더로 분기한다(JSON 요청만 재생 데이터, 그 외엔 player.html).
+JSON = {"accept": "application/json"}
+
+
 # ── 시드 헬퍼 ─────────────────────────────────────────────
 
 def _ensure_user(db: Session, uid: str):
@@ -65,7 +69,7 @@ def test_playback_ready_returns_qualities(client: TestClient, db_session, patch_
     db_session.add(VideoVariant(video_id=video.id, resolution=720, minio_key="videos/v/720p.mp4"))
     db_session.commit()
 
-    res = client.get(f"/video/{video.id}")
+    res = client.get(f"/video/{video.id}", headers=JSON)
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "ready"
@@ -76,7 +80,7 @@ def test_playback_ready_returns_qualities(client: TestClient, db_session, patch_
 
 def test_playback_processing_returns_minimal(client: TestClient, db_session):
     _, video = _seed_video(db_session, status="processing")
-    res = client.get(f"/video/{video.id}")
+    res = client.get(f"/video/{video.id}", headers=JSON)
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "processing"
@@ -85,19 +89,19 @@ def test_playback_processing_returns_minimal(client: TestClient, db_session):
 
 
 def test_playback_missing_video_404(client: TestClient):
-    assert client.get("/video/does-not-exist").status_code == 404
+    assert client.get("/video/does-not-exist", headers=JSON).status_code == 404
 
 
 def test_playback_private_hidden_from_anonymous(client: TestClient, db_session):
     _, video = _seed_video(db_session, owner_id="someone", visibility="private")
     # 비소유자(비로그인)에게는 존재 자체를 숨겨 404.
-    assert client.get(f"/video/{video.id}").status_code == 404
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 404
 
 
 def test_playback_private_visible_to_owner(auth_client, db_session, patch_external):
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username, visibility="private")
-    assert client.get(f"/video/{video.id}").status_code == 200
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
 
 
 # ── 목록 ─────────────────────────────────────────────────
@@ -150,7 +154,7 @@ def test_delete_video_by_owner(auth_client, db_session, patch_delete, patch_exte
 
     assert client.delete(f"/video/{video.id}").status_code == 204
     # 삭제 후엔 조회 404.
-    assert client.get(f"/video/{video.id}").status_code == 404
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 404
     # 삭제가 피드 캐시를 무효화해, 깨진 썸네일 카드로 남지 않는다.
     assert all(v["id"] != video.id for v in client.get("/videos").json()["videos"])
 
