@@ -5,7 +5,14 @@ PostgreSQL의 postgresql_table/(관계형 테이블)과 대칭으로, Mongo 컬�
 mongodb_logic/이 담당한다.
 """
 
+from .channel_post import ChannelPostDocument
 from .comment import CommentDocument
+from .user_feedback import UserFeedbackDocument
 from .watch_history import WatchHistoryDocument
 
-__all__ = ["CommentDocument", "WatchHistoryDocument"]
+__all__ = [
+    "ChannelPostDocument",
+    "CommentDocument",
+    "UserFeedbackDocument",
+    "WatchHistoryDocument",
+]
