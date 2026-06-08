@@ -2,7 +2,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ...model.user import UserSignup
-from ..database_table.user_table import User
+from ..postgresql_table.user_table import User
 from ..exceptions import UserAlreadyExists
 
 

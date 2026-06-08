@@ -178,6 +178,55 @@ def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
     return items
 
 
+# ── 댓글(comment) ───────────────────────────────────────────
+# 웹 계층은 mongodb를 직접 호출하지 않고 아래 서비스 함수를 통해서만 접근한다.
+
+async def add_video_comment(session: Session, video_id: str, user_id: str, text: str) -> dict:
+    """영상에 댓글을 단다. 없는 영상이면 404. 저장된 댓글을 카드 dict로 반환한다."""
+    video = await run_in_threadpool(postgresql.get_video_by_id, session, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    doc = await mongodb.add_comment(video_id, user_id, text)
+    items = await run_in_threadpool(_build_comment_items, session, [doc])
+    return items[0]
+
+
+async def get_video_comments(session: Session, video_id: str) -> dict:
+    """한 영상의 댓글을 최신순으로 작성자 메타와 함께 반환한다."""
+    docs = await mongodb.get_comments(video_id)
+    items = await run_in_threadpool(_build_comment_items, session, docs)
+    return {"comments": items, "total": len(items)}
+
+
+def _build_comment_items(session: Session, docs: list[dict]) -> list[dict]:
+    """댓글 문서 목록에 PostgreSQL 작성자 메타(이름/아바타)를 입힌다(동기 — 스레드풀).
+
+    _build_history_items와 같은 패턴. 작성자가 탈퇴 등으로 없으면 빈 값으로 둔다."""
+    items: list[dict] = []
+    for doc in docs:
+        author = postgresql.get_user_by_id(session, doc["user_id"])
+        created_at = doc.get("created_at")
+        items.append({
+            "id": str(doc["_id"]),
+            "text": doc["text"],
+            "user_id": doc["user_id"],
+            "author_name": author.name if author else "",
+            "author_avatar": (
+                minio.get_presigned_url(author.avatar_url) if author and author.avatar_url else None
+            ),
+            "likes": doc.get("likes", 0),
+            "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else created_at,
+        })
+    return items
+
+
+async def delete_video_comment(video_id: str, comment_id: str, current_user) -> None:
+    """본인이 쓴 댓글만 삭제한다. 없거나 본인 것이 아니면 404."""
+    deleted = await mongodb.delete_comment(comment_id, current_user.id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="댓글을 찾을 수 없습니다.")
+
+
 async def delete_video_owned(session: Session, video_id: str, current_user):
     """채널 소유자만 자신의 영상을 삭제할 수 있도록 권한을 검사한 뒤 정리한다."""
     # 권한 검사용 동기 DB 읽기는 한 번의 스레드풀 hop으로 묶어 이벤트 루프를 막지 않는다.

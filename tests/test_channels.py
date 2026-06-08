@@ -4,10 +4,10 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from video_web_src.backend.data import minio_logic
-from video_web_src.backend.data.database_table.category_table import Category
-from video_web_src.backend.data.database_table.channel_table import Channel
-from video_web_src.backend.data.database_table.user_table import User
-from video_web_src.backend.data.database_table.video_table import Video
+from video_web_src.backend.data.postgresql_table.category_table import Category
+from video_web_src.backend.data.postgresql_table.channel_table import Channel
+from video_web_src.backend.data.postgresql_table.user_table import User
+from video_web_src.backend.data.postgresql_table.video_table import Video
 
 JSON = {"accept": "application/json"}
 

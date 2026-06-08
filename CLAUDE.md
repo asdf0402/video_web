@@ -55,7 +55,7 @@ The backend is layered by responsibility, and within each layer files are named 
 - `pages.py` — HTML page routes: `GET /`, `/setting`, `/login-page`.
 - `auth.py` — `POST /login`, `/refresh`, `/logout`, `/sign-in`, `GET /me` (login/sign-in/refresh are rate-limited).
 - `channel.py` — `POST /channel`, `GET /channel/{channel_id}` (one endpoint serves both: `channel.html` for browser navigation, or JSON when the request sends `Accept: application/json` — `channel.js` fetches the same path to fill the page), `POST`/`DELETE /channel/{channel_id}/subscribe` (subscribe/unsubscribe), `POST /channel/upload`.
-- `video.py` — `GET /videos` (home feed), `GET /video/{video_id}` (same single-endpoint `Accept` split as channel: `player.html` for browser navigation, JSON playback data otherwise; increments view count for `ready` videos in a background task on the JSON path), `DELETE /video/{video_id}`, `POST`/`DELETE /video/{video_id}/like` (like/unlike).
+- `video.py` — `GET /videos` (home feed), `GET /video/{video_id}` (same single-endpoint `Accept` split as channel: `player.html` for browser navigation, JSON playback data otherwise; increments view count for `ready` videos in a background task on the JSON path), `DELETE /video/{video_id}`, `POST`/`DELETE /video/{video_id}/like` (like/unlike), `GET`/`POST /video/{video_id}/comments` + `DELETE /video/{video_id}/comments/{comment_id}` (comments; GET allows anonymous, POST/DELETE require login, DELETE is author-only).
 - `paths.py` — `FRONTEND_DIR` constant shared by page-serving routes.
 
 **`services/` — business logic (domain-named)**
@@ -63,18 +63,18 @@ The backend is layered by responsibility, and within each layer files are named 
 - `security.py` — `hash_password()` / `verify_password()` (passlib bcrypt).
 - `avatar.py` — generates a default avatar image (Pillow) and uploads it in a background task on signup.
 - `channel.py` — `create_channel()`, `get_channel_data()`, `set_subscription()`.
-- `video.py` — `get_videos_feed()` (builds the home-feed response dict; served from a shared `TTLCache` keyed by page), `get_playback_data()`, `set_video_like()`, `delete_video_owned()`.
+- `video.py` — `get_videos_feed()` (builds the home-feed response dict; served from a shared `TTLCache` keyed by page), `get_playback_data()`, `set_video_like()`, `delete_video_owned()`; also watch-history and comment helpers (`add_video_comment()`/`get_video_comments()`/`delete_video_comment()`, enriching Mongo docs with PostgreSQL author meta).
 - `upload.py` — `create_video_upload()` (fast path: stream raw to MinIO with a size cap, create `Video(status="processing")`), `process_video()` (background: ffmpeg transcode → variants/thumbnail → `status="ready"`), `reap_stuck_processing_videos()` (recover videos stuck in `processing` after a worker restart).
 - `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
 
 **`data/` — storage access, one init module + logic package per store**
-- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `database_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
+- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
 - MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
-- MongoDB: `mongodb_init.py` + `mongodb_logic/` (`video` documents).
+- MongoDB: `mongodb_init.py` + `mongodb_logic/` (CRUD access: `video`, `watch_history`, `comment`; re-exported via `__init__.py` so callers use `mongodb.xxx()`) + `mongodb_doc/` (Pydantic document schemas mirroring `postgresql_table/`: `CommentDocument`, `WatchHistoryDocument` — schema/serialization only; CRUD stays in `mongodb_logic/`).
 - `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
 
 **`model/` — request models**
-- `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`). Re-exported from `model/__init__.py`.
+- `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`), `history.py` (`WatchProgressForm`), `comment.py` (`CommentCreateForm` with blank/length validation). Re-exported from `model/__init__.py`.
 
 **Shared utilities**
 - `limiter.py` — slowapi `Limiter` + rate-limit constants (`LOGIN_RATE_LIMIT`, `SIGNIN_RATE_LIMIT`, `REFRESH_RATE_LIMIT`).

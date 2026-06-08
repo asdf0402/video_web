@@ -21,7 +21,7 @@ def get_database():
 
 async def create_indexes():
     db = get_database()
-    await db.comments.create_index("video_id")
+    await db.comments.create_index([("video_id", 1), ("created_at", -1)])
     await db.watch_history.create_index("user_id")
     await db.watch_history.create_index([("user_id", 1), ("video_id", 1)])
     await db.user_feedback.create_index([("user_id", 1), ("video_id", 1)])

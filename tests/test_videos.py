@@ -4,11 +4,11 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from video_web_src.backend.data import minio_logic, mongodb_logic, postgresql_logic
-from video_web_src.backend.data.database_table.category_table import Category
-from video_web_src.backend.data.database_table.channel_table import Channel
-from video_web_src.backend.data.database_table.user_table import User
-from video_web_src.backend.data.database_table.video_table import Video
-from video_web_src.backend.data.database_table.video_variant_table import VideoVariant
+from video_web_src.backend.data.postgresql_table.category_table import Category
+from video_web_src.backend.data.postgresql_table.channel_table import Channel
+from video_web_src.backend.data.postgresql_table.user_table import User
+from video_web_src.backend.data.postgresql_table.video_table import Video
+from video_web_src.backend.data.postgresql_table.video_variant_table import VideoVariant
 
 
 # GET /video/{id}는 채널처럼 Accept 헤더로 분기한다(JSON 요청만 재생 데이터, 그 외엔 player.html).
@@ -257,3 +257,99 @@ def test_history_lists_recent_with_meta(auth_client, db_session, patch_external,
     assert items[0]["thumbnail_url"] == "signed://videos/v1/thumbnail.jpg"
     assert items[0]["watched_at"] == "2026-06-08T00:00:00+00:00"
     assert items[0]["channel_name"] == "테스트유저"  # auth 유저(채널 소유자) 이름
+
+
+# ── 댓글(comment) ─────────────────────────────────────────
+
+def test_add_comment_requires_login(client: TestClient, db_session):
+    _, video = _seed_video(db_session, status="ready")
+    assert client.post(f"/video/{video.id}/comments", json={"text": "안녕"}).status_code == 401
+
+
+def test_add_comment_rejects_blank(auth_client, db_session):
+    client, _ = auth_client
+    _, video = _seed_video(db_session, status="ready")
+    assert client.post(f"/video/{video.id}/comments", json={"text": "   "}).status_code == 422
+
+
+def test_add_comment_missing_video_404(auth_client, monkeypatch):
+    async def _add(*a, **k):  # 호출되면 안 되지만 안전망으로 무력화
+        return {}
+    monkeypatch.setattr(mongodb_logic, "add_comment", _add)
+    client, _ = auth_client
+    assert client.post("/video/no-such/comments", json={"text": "안녕"}).status_code == 404
+
+
+def test_add_comment_success(auth_client, db_session, patch_external, monkeypatch):
+    calls = []
+    async def _add(video_id, user_id, text):
+        calls.append((video_id, user_id, text))
+        return {"_id": "c1", "video_id": video_id, "user_id": user_id, "text": text,
+                "likes": 0, "created_at": "2026-06-08T00:00:00+00:00"}
+    monkeypatch.setattr(mongodb_logic, "add_comment", _add)
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="ready")
+
+    res = client.post(f"/video/{video.id}/comments", json={"text": "좋은 영상"})
+    assert res.status_code == 201
+    assert calls == [(video.id, username, "좋은 영상")]
+    item = res.json()
+    assert item["id"] == "c1"
+    assert item["text"] == "좋은 영상"
+    assert item["author_name"] == "테스트유저"  # 작성자(auth 유저) 이름이 결합된다
+
+
+def test_get_comments_lists_with_meta(auth_client, db_session, patch_external, monkeypatch):
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="ready")
+
+    async def _get(video_id, limit=50):
+        return [
+            {"_id": "c1", "user_id": username, "text": "첫 댓글", "likes": 2,
+             "created_at": "2026-06-08T00:00:00+00:00"},
+            {"_id": "c2", "user_id": "ghost", "text": "탈퇴유저 댓글", "likes": 0,
+             "created_at": "2026-06-07T00:00:00+00:00"},
+        ]
+    monkeypatch.setattr(mongodb_logic, "get_comments", _get)
+
+    data = client.get(f"/video/{video.id}/comments").json()
+    assert data["total"] == 2
+    assert [c["id"] for c in data["comments"]] == ["c1", "c2"]
+    assert data["comments"][0]["author_name"] == "테스트유저"
+    assert data["comments"][0]["likes"] == 2
+    # 존재하지 않는 작성자는 빈 이름/아바타 없음으로 둔다(목록에서 빠지지는 않는다).
+    assert data["comments"][1]["author_name"] == ""
+    assert data["comments"][1]["author_avatar"] is None
+
+
+def test_get_comments_allows_anonymous(client: TestClient, db_session, monkeypatch):
+    async def _get(video_id, limit=50):
+        return []
+    monkeypatch.setattr(mongodb_logic, "get_comments", _get)
+    _, video = _seed_video(db_session, status="ready")
+    res = client.get(f"/video/{video.id}/comments")
+    assert res.status_code == 200
+    assert res.json() == {"comments": [], "total": 0}
+
+
+def test_delete_comment_requires_login(client: TestClient):
+    assert client.delete("/video/v1/comments/c1").status_code == 401
+
+
+def test_delete_comment_not_found_404(auth_client, monkeypatch):
+    async def _del(comment_id, user_id):
+        return False  # 없거나 본인 것이 아님
+    monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
+    client, _ = auth_client
+    assert client.delete("/video/v1/comments/c1").status_code == 404
+
+
+def test_delete_comment_success(auth_client, monkeypatch):
+    calls = []
+    async def _del(comment_id, user_id):
+        calls.append((comment_id, user_id))
+        return True
+    monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
+    client, username = auth_client
+    assert client.delete("/video/v1/comments/c1").status_code == 204
+    assert calls == [("c1", username)]

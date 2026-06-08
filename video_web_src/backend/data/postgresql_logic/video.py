@@ -5,12 +5,12 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
-from ..database_table.channel_table import Channel
-from ..database_table.playlist_video_table import PlaylistVideo
-from ..database_table.user_table import User
-from ..database_table.video_like_table import VideoLike
-from ..database_table.video_table import Video
-from ..database_table.video_variant_table import VideoVariant
+from ..postgresql_table.channel_table import Channel
+from ..postgresql_table.playlist_video_table import PlaylistVideo
+from ..postgresql_table.user_table import User
+from ..postgresql_table.video_like_table import VideoLike
+from ..postgresql_table.video_table import Video
+from ..postgresql_table.video_variant_table import VideoVariant
 
 log = logging.getLogger(__name__)
 

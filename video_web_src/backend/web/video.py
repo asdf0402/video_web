@@ -2,7 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import FileResponse, Response
 
 from .paths import FRONTEND_DIR
-from ..model import WatchProgressForm
+from ..model import CommentCreateForm, WatchProgressForm
 from ..services import auth
 from ..services import video as video_service
 from ..data.postgresql_init import SessionDep
@@ -55,6 +55,35 @@ async def get_history(
     current_user=Depends(auth.get_current_user),
 ):
     return await video_service.get_watch_history(session, current_user.id)
+
+
+@router.get("/video/{video_id}/comments")
+async def get_comments(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    return await video_service.get_video_comments(session, video_id)
+
+
+@router.post("/video/{video_id}/comments", status_code=201)
+async def add_comment(
+    video_id: str,
+    form: CommentCreateForm,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return await video_service.add_video_comment(session, video_id, current_user.id, form.text)
+
+
+@router.delete("/video/{video_id}/comments/{comment_id}", status_code=204)
+async def delete_comment(
+    video_id: str,
+    comment_id: str,
+    current_user=Depends(auth.get_current_user),
+):
+    await video_service.delete_video_comment(video_id, comment_id, current_user)
+    return Response(status_code=204)
 
 
 @router.delete("/video/{video_id}", status_code=204)

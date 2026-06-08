@@ -2,7 +2,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
-from ..database_table.video_like_table import VideoLike
+from ..postgresql_table.video_like_table import VideoLike
 
 
 def _count_likes(session: Session, video_id: str) -> int:

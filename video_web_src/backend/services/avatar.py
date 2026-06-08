@@ -78,7 +78,7 @@ def _upload_to_minio(user_id: str, name: str) -> str:
 
 def upload_avatar_bg(user_id: str, name: str) -> None:
     """백그라운드 태스크: 아바타 생성·업로드 후 DB에 avatar_url 저장. 실패해도 로그만 남긴다."""
-    from ..data.database_table.user_table import User
+    from ..data.postgresql_table.user_table import User
 
     try:
         key = _upload_to_minio(user_id, name)

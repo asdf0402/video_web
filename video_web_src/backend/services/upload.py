@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from ..data.database_table.video_table import Video
-from ..data.database_table.video_variant_table import VideoVariant
+from ..data.postgresql_table.video_table import Video
+from ..data.postgresql_table.video_variant_table import VideoVariant
 from ..data import minio_logic as minio, postgresql_logic as postgresql
 from ..data.postgresql_init import postgresql_engine
 from ..model import VideoUploadForm

@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from ..database_table.channel_table import Channel
+from ..postgresql_table.channel_table import Channel
 
 
 def get_or_create_channel(session: Session, owner_id: str) -> Channel:
