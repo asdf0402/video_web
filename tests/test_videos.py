@@ -59,6 +59,13 @@ def patch_external(monkeypatch):
     monkeypatch.setattr(minio_logic, "get_video_url", lambda key, **k: f"signed://{key}")
     monkeypatch.setattr(minio_logic, "get_presigned_url", lambda key, **k: f"signed://{key}")
     monkeypatch.setattr(postgresql_logic, "increment_view_count", lambda *a, **k: None)
+    # 로그인 사용자의 ready 영상 재생은 시청기록(Mongo)을 읽고/쓰므로 무력화한다.
+    async def _azero(*a, **k):
+        return 0
+    async def _anoop(*a, **k):
+        return None
+    monkeypatch.setattr(mongodb_logic, "get_position", _azero)
+    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _anoop)
 
 
 # ── 재생(playback) ───────────────────────────────────────
@@ -163,3 +170,90 @@ def test_delete_video_by_non_owner_forbidden(auth_client, db_session, patch_dele
     client, _ = auth_client
     _, video = _seed_video(db_session, owner_id="someone-else")
     assert client.delete(f"/video/{video.id}").status_code == 403
+
+
+# ── 시청기록(watch history) ───────────────────────────────
+
+def test_playback_includes_resume_position(auth_client, db_session, patch_external, monkeypatch):
+    # get_position이 내려준 저장 위치가 재생 응답의 resume_position_sec로 노출된다.
+    async def _pos(*a, **k):
+        return 42
+    monkeypatch.setattr(mongodb_logic, "get_position", _pos)
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="ready")
+    data = client.get(f"/video/{video.id}", headers=JSON).json()
+    assert data["resume_position_sec"] == 42
+
+
+def test_playback_records_watch_history_for_logged_in(auth_client, db_session, patch_external, monkeypatch):
+    calls = []
+    async def _capture(user_id, video_id, position_sec=None):
+        calls.append((user_id, video_id, position_sec))
+    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="ready")
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
+    # 로드 시 background task가 위치 없이("봤다"만) 기록한다.
+    assert calls == [(username, video.id, None)]
+
+
+def test_playback_no_history_for_anonymous(client: TestClient, db_session, patch_external, monkeypatch):
+    calls = []
+    async def _capture(*a, **k):
+        calls.append(a)
+    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    _, video = _seed_video(db_session, status="ready")
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
+    assert calls == []  # 비로그인은 시청기록을 남기지 않는다.
+
+
+def test_save_progress_requires_login(client: TestClient, db_session):
+    _, video = _seed_video(db_session, status="ready")
+    assert client.post(f"/video/{video.id}/progress", json={"position_sec": 10}).status_code == 401
+
+
+def test_save_progress_rejects_negative(auth_client):
+    client, _ = auth_client
+    assert client.post("/video/v1/progress", json={"position_sec": -1}).status_code == 422
+
+
+def test_save_progress_persists(auth_client, monkeypatch):
+    calls = []
+    async def _capture(user_id, video_id, position_sec=None):
+        calls.append((user_id, video_id, position_sec))
+    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    client, username = auth_client
+    assert client.post("/video/v1/progress", json={"position_sec": 120}).status_code == 204
+    assert calls == [(username, "v1", 120)]
+
+
+def test_history_requires_login(client: TestClient):
+    assert client.get("/history").status_code == 401
+
+
+def test_history_lists_recent_with_meta(auth_client, db_session, patch_external, monkeypatch):
+    client, username = auth_client
+    channel, v1 = _seed_video(db_session, owner_id=username, status="ready",
+                              thumbnail_key="videos/v1/thumbnail.jpg")
+    # 두 번째 영상은 같은 채널/카테고리에 직접 추가(채널 owner·카테고리 name 유니크 회피).
+    v2 = Video(channel_id=channel.id, category_id=v1.category_id, title="둘째영상",
+               minio_key="videos/v2/1080p.mp4", status="ready")
+    db_session.add(v2)
+    db_session.commit()
+    db_session.refresh(v2)
+
+    async def _recent(user_id, limit=50):
+        # 최근 본 순. 삭제된 영상(없는 id)은 응답에서 빠져야 한다.
+        return [
+            {"video_id": v1.id, "position_sec": 30, "watched_at": "2026-06-08T00:00:00+00:00"},
+            {"video_id": "deleted-id", "position_sec": 0, "watched_at": "2026-06-07T00:00:00+00:00"},
+            {"video_id": v2.id, "position_sec": 0, "watched_at": "2026-06-06T00:00:00+00:00"},
+        ]
+    monkeypatch.setattr(mongodb_logic, "get_recent_history", _recent)
+
+    items = client.get("/history").json()["history"]
+    assert [it["id"] for it in items] == [v1.id, v2.id]  # 없는 영상은 누락, 순서 보존
+    assert items[0]["position_sec"] == 30
+    assert items[0]["thumbnail_url"] == "signed://videos/v1/thumbnail.jpg"
+    assert items[0]["watched_at"] == "2026-06-08T00:00:00+00:00"
+    assert items[0]["channel_name"] == "테스트유저"  # auth 유저(채널 소유자) 이름

@@ -6,7 +6,11 @@
 """
 
 from .video import delete_video_documents
+from .watch_history import get_position, get_recent_history, upsert_watch_history
 
 __all__ = [
     "delete_video_documents",
+    "get_position",
+    "get_recent_history",
+    "upsert_watch_history",
 ]
