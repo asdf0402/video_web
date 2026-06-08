@@ -2,6 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import FileResponse, Response
 
 from .paths import FRONTEND_DIR
+from ..model import WatchProgressForm
 from ..services import auth
 from ..services import video as video_service
 from ..data.postgresql_init import SessionDep
@@ -16,7 +17,7 @@ def get_videos(session: SessionDep, page: int = 1):
 
 
 @router.get("/video/{video_id}")
-def get_video_playback(
+async def get_video_playback(
     video_id: str,
     request: Request,
     session: SessionDep,
@@ -28,12 +29,32 @@ def get_video_playback(
     if "application/json" not in request.headers.get("accept", ""):
         return FileResponse(FRONTEND_DIR / "player.html")
 
-    data = video_service.get_playback_data(session, video_id, current_user)
-    # 조회수 증가는 응답 경로에서 분리해 원자적 UPDATE로 집계한다.
-    # (재생 가능한 ready 영상만 집계 — 처리중/실패 영상은 제외)
+    # 이어볼 위치(resume_position_sec)는 응답에 포함해 단일 요청으로 내려준다.
+    data = await video_service.get_playback_with_resume(session, video_id, current_user)
+    # 조회수·시청기록은 응답 경로에서 분리해 background로 집계한다(ready 영상만).
     if data.get("status") == "ready":
-        background_tasks.add_task(postgresql.increment_view_count, video_id)
+        background_tasks.add_task(postgresql.increment_view_count, video_id)  # 로그인 무관 집계
+        if current_user is not None:
+            background_tasks.add_task(video_service.record_watch_history, current_user.id, video_id)
     return data
+
+
+@router.post("/video/{video_id}/progress", status_code=204)
+async def save_progress(
+    video_id: str,
+    form: WatchProgressForm,
+    current_user=Depends(auth.get_current_user),
+):
+    await video_service.save_watch_progress(current_user.id, video_id, form.position_sec)
+    return Response(status_code=204)
+
+
+@router.get("/history")
+async def get_history(
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    return await video_service.get_watch_history(session, current_user.id)
 
 
 @router.delete("/video/{video_id}", status_code=204)

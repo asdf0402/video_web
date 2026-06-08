@@ -267,6 +267,15 @@ async function loadVideo() {
         currentResolution = initial ? initial.resolution : null;
         video.src = startUrl;
         video.load();
+        // 이어보기: 서버가 내려준 저장 위치로 메타데이터 로드 후 한 번 이동한다.
+        const resume = Number(data.resume_position_sec) || 0;
+        if (resume > 0) {
+            const seekToResume = () => {
+                if (video.duration && resume < video.duration) video.currentTime = resume;
+                video.removeEventListener('loadedmetadata', seekToResume);
+            };
+            video.addEventListener('loadedmetadata', seekToResume);
+        }
         buildQualityMenu(qualities, initial ? initial.resolution : null);
     } catch (err) {
         console.error(err);
@@ -314,5 +323,46 @@ async function refreshAndResume() {
 }
 
 video.addEventListener('error', refreshAndResume);
+
+// === 시청 위치(이어보기) 보고 ===
+// 재생 중 현재 위치를 주기적으로 서버에 저장한다. 비로그인(401)이면 이후 보고를 멈춘다.
+// 모든 실패는 무시 — 시청 경험을 방해하지 않는다.
+let lastReportAt = 0;
+let reportingDisabled = false;
+
+function reportProgress() {
+    if (reportingDisabled || !currentVideoId) return;
+    const position = Math.floor(video.currentTime || 0);
+    if (position <= 0) return;
+    lastReportAt = Date.now();
+    fetch(`/video/${encodeURIComponent(currentVideoId)}/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ position_sec: position }),
+    }).then((res) => {
+        if (res.status === 401) reportingDisabled = true;
+    }).catch(() => {});
+}
+
+video.addEventListener('timeupdate', () => {
+    // ~10초 간격으로만 보고해 서버 부하를 줄인다.
+    if (!video.paused && Date.now() - lastReportAt >= 10000) reportProgress();
+});
+
+video.addEventListener('pause', reportProgress);
+
+// 페이지 이탈 시 마지막 위치를 보낸다. sendBeacon은 언로드 중에도 전송이 보장된다.
+function reportProgressBeacon() {
+    if (reportingDisabled || !currentVideoId) return;
+    const position = Math.floor(video.currentTime || 0);
+    if (position <= 0) return;
+    const blob = new Blob([JSON.stringify({ position_sec: position })], { type: 'application/json' });
+    navigator.sendBeacon(`/video/${encodeURIComponent(currentVideoId)}/progress`, blob);
+}
+
+window.addEventListener('pagehide', reportProgressBeacon);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') reportProgressBeacon();
+});
 
 loadVideo();

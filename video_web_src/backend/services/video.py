@@ -3,7 +3,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from ..cache import TTLCache
-from ..data import minio_logic as minio, postgresql_logic as postgresql
+from ..data import minio_logic as minio, mongodb_logic as mongodb, postgresql_logic as postgresql
 
 # 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
 # 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
@@ -112,6 +112,70 @@ def set_video_like(session: Session, video_id: str, current_user, liked: bool) -
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
     like_count = postgresql.set_like(session, current_user.id, video_id, liked)
     return {"liked": liked, "like_count": like_count}
+
+
+# ── 시청기록(watch history) ─────────────────────────────────
+# 웹 계층은 mongodb를 직접 호출하지 않고 아래 서비스 함수를 통해서만 접근한다.
+
+async def get_playback_with_resume(session: Session, video_id: str, current_user) -> dict:
+    """재생 데이터에 이어볼 위치(resume_position_sec)를 병합해 한 번에 내려준다.
+
+    동기 DB/MinIO 작업(get_playback_data)은 스레드풀로 오프로드해 이벤트 루프를
+    막지 않는다(delete_video_owned와 동일 패턴). 이어볼 위치 읽기는 응답 경로에서
+    동기적으로 처리해야 하므로 background가 아니라 여기서 직접 await 한다.
+    """
+    data = await run_in_threadpool(get_playback_data, session, video_id, current_user)
+    if current_user is not None and data.get("status") == "ready":
+        data["resume_position_sec"] = await mongodb.get_position(current_user.id, video_id)
+    else:
+        data["resume_position_sec"] = 0
+    return data
+
+
+async def record_watch_history(user_id: str, video_id: str) -> None:
+    """영상을 열었다는 사실을 기록한다(위치 미변경). 로드 시 background task가 호출."""
+    await mongodb.upsert_watch_history(user_id, video_id)
+
+
+async def save_watch_progress(user_id: str, video_id: str, position_sec: int) -> None:
+    """현재 재생 위치를 저장한다(이어보기용). player.js의 주기 보고가 호출."""
+    await mongodb.upsert_watch_history(user_id, video_id, position_sec)
+
+
+async def get_watch_history(session: Session, user_id: str) -> dict:
+    """내 시청기록을 최근 본 순으로 반환한다. Mongo 기록 + PostgreSQL 영상 메타를 합친다."""
+    docs = await mongodb.get_recent_history(user_id)
+    items = await run_in_threadpool(_build_history_items, session, docs)
+    return {"history": items}
+
+
+def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
+    """시청기록 문서 목록에 PostgreSQL 영상 메타를 입혀 카드 아이템으로 만든다(동기 — 스레드풀).
+
+    이미 삭제된 영상은 건너뛴다(Mongo 정리 전 레이스 등 방어)."""
+    items: list[dict] = []
+    for doc in docs:
+        video = postgresql.get_video_by_id(session, doc["video_id"])
+        if video is None:
+            continue
+        channel = postgresql.get_channel_by_id(session, video.channel_id)
+        owner = postgresql.get_user_by_id(session, channel.owner_id) if channel else None
+        watched_at = doc.get("watched_at")
+        items.append({
+            "id": video.id,
+            "title": video.title,
+            "channel_id": video.channel_id,
+            "channel_name": owner.name if owner else "",
+            "channel_avatar": (
+                minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None
+            ),
+            "thumbnail_url": minio.get_presigned_url(video.thumbnail_key) if video.thumbnail_key else None,
+            "uploaded_at": video.uploaded_at.isoformat(),
+            "duration_sec": video.duration_sec,
+            "position_sec": doc.get("position_sec", 0),
+            "watched_at": watched_at.isoformat() if hasattr(watched_at, "isoformat") else watched_at,
+        })
+    return items
 
 
 async def delete_video_owned(session: Session, video_id: str, current_user):
