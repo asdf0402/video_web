@@ -15,7 +15,7 @@ from .channel import (
 from .subscription import is_subscribed, subscribe, unsubscribe
 from .user import create_user, get_user_by_id
 from .video import (
-    delete_video,
+    delete_video_rows,
     get_channel_videos_page,
     get_public_videos_page,
     get_video_by_id,
@@ -27,7 +27,7 @@ from .video_like import get_like_state, set_like
 __all__ = [
     "create_channel",
     "create_user",
-    "delete_video",
+    "delete_video_rows",
     "get_channel_by_id",
     "get_channel_by_owner_id",
     "get_channel_videos_page",
