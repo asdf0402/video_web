@@ -222,7 +222,7 @@ def _build_comment_items(session: Session, docs: list[dict]) -> list[dict]:
 
 async def delete_video_comment(video_id: str, comment_id: str, current_user) -> None:
     """본인이 쓴 댓글만 삭제한다. 없거나 본인 것이 아니면 404."""
-    deleted = await mongodb.delete_comment(comment_id, current_user.id)
+    deleted = await mongodb.delete_comment(video_id, comment_id, current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="댓글을 찾을 수 없습니다.")
 

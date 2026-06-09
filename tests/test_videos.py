@@ -337,8 +337,8 @@ def test_delete_comment_requires_login(client: TestClient):
 
 
 def test_delete_comment_not_found_404(auth_client, monkeypatch):
-    async def _del(comment_id, user_id):
-        return False  # 없거나 본인 것이 아님
+    async def _del(video_id, comment_id, user_id):
+        return False  # 없거나, 해당 영상의 댓글이 아니거나, 본인 것이 아님
     monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
     client, _ = auth_client
     assert client.delete("/video/v1/comments/c1").status_code == 404
@@ -346,10 +346,11 @@ def test_delete_comment_not_found_404(auth_client, monkeypatch):
 
 def test_delete_comment_success(auth_client, monkeypatch):
     calls = []
-    async def _del(comment_id, user_id):
-        calls.append((comment_id, user_id))
+    async def _del(video_id, comment_id, user_id):
+        calls.append((video_id, comment_id, user_id))
         return True
     monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
     client, username = auth_client
     assert client.delete("/video/v1/comments/c1").status_code == 204
-    assert calls == [("c1", username)]
+    # URL 경로의 video_id까지 그대로 전달돼 삭제 필터에 쓰인다.
+    assert calls == [("v1", "c1", username)]

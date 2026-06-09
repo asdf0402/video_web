@@ -1,7 +1,12 @@
+import logging
 from datetime import datetime, timezone
+
+from pydantic import ValidationError
 
 from ..mongodb_doc import WatchHistoryDocument
 from ..mongodb_init import get_database
+
+log = logging.getLogger(__name__)
 
 # upsert 필터 키 — 이 값들은 $setOnInsert에 중복으로 넣지 않는다(쿼리 동등 조건이 이미 설정).
 _FILTER_KEYS = ("user_id", "video_id")
@@ -41,17 +46,30 @@ async def upsert_watch_history(user_id: str, video_id: str, position_sec: int | 
 
 
 async def get_position(user_id: str, video_id: str) -> int:
-    """저장된 재생 위치(초)를 반환한다. 기록이 없으면 0(이어보기 없음)."""
+    """저장된 재생 위치(초)를 반환한다. 기록이 없거나 문서가 손상됐으면 0(이어보기 없음)."""
     db = get_database()
     doc = await db.watch_history.find_one({"user_id": user_id, "video_id": video_id})
     if not doc:
         return 0
-    return WatchHistoryDocument(**doc).position_sec
+    try:
+        return WatchHistoryDocument(**doc).position_sec
+    except ValidationError:
+        log.warning("malformed watch_history doc (user=%s, video=%s)", user_id, video_id)
+        return 0
 
 
 async def get_recent_history(user_id: str, limit: int = 50) -> list[dict]:
-    """한 유저의 시청기록을 최근 본 순으로 반환한다(문서를 모델로 검증·정규화)."""
+    """한 유저의 시청기록을 최근 본 순으로 반환한다(문서를 모델로 검증·정규화).
+
+    필수 필드가 빠진 레거시/손상 문서는 경고만 남기고 건너뛴다 — 문서 하나 때문에
+    시청기록 조회 전체가 실패하지 않게 하기 위함."""
     db = get_database()
     cursor = db.watch_history.find({"user_id": user_id}).sort("watched_at", -1).limit(limit)
     docs = await cursor.to_list(length=limit)
-    return [WatchHistoryDocument(**doc).model_dump() for doc in docs]
+    items: list[dict] = []
+    for doc in docs:
+        try:
+            items.append(WatchHistoryDocument(**doc).model_dump())
+        except ValidationError:
+            log.warning("skipping malformed watch_history doc (user=%s, _id=%s)", user_id, doc.get("_id"))
+    return items
