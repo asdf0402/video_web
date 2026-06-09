@@ -5,6 +5,7 @@ from sqlmodel import Session, col, select
 
 from ..exceptions import VideoDeletionError
 from ..postgresql_table.channel_table import Channel
+from ..postgresql_table.playlist_video_table import PlaylistVideo
 from ..postgresql_table.user_table import User
 from ..postgresql_table.video_like_table import VideoLike
 from ..postgresql_table.video_table import Video
@@ -102,6 +103,10 @@ def delete_video_rows(session: Session, video: Video) -> None:
             select(VideoLike).where(VideoLike.video_id == video_id)
         ).all():
             session.delete(like)
+        for pv in session.exec(
+            select(PlaylistVideo).where(PlaylistVideo.video_id == video_id)
+        ).all():
+            session.delete(pv)
         session.flush()
         session.delete(video)
         session.commit()

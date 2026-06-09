@@ -20,9 +20,9 @@ def get_database():
 
 
 async def create_indexes():
-    # 현재 구현된 컬렉션만 인덱싱한다. 미구현 컬렉션(user_feedback/channel_posts)의
-    # 인덱스 설계는 docs/FUTURE_SCHEMA.md에 보존하고, 기능을 붙일 때 되살린다.
     db = get_database()
     await db.comments.create_index([("video_id", 1), ("created_at", -1)])
     await db.watch_history.create_index("user_id")
     await db.watch_history.create_index([("user_id", 1), ("video_id", 1)])
+    await db.user_feedback.create_index([("user_id", 1), ("video_id", 1)])
+    await db.channel_posts.create_index("channel_id")
