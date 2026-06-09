@@ -103,6 +103,14 @@ def test_get_position_missing_returns_zero(patch_db):
     assert asyncio.run(watch_history.get_position("u1", "v1")) == 0
 
 
+def test_get_position_malformed_doc_returns_zero(patch_db):
+    # 필수 필드(watched_at/created_at)가 빠진 손상 문서 — 500 대신 0(이어보기 없음)으로 처리.
+    coll = patch_db(_FakeCollection(find_one_doc={
+        "_id": "abc", "user_id": "u1", "video_id": "v1", "position_sec": 77,
+    }))
+    assert asyncio.run(watch_history.get_position("u1", "v1")) == 0
+
+
 def test_get_recent_history_validates_and_drops_id(patch_db):
     now = datetime.now(timezone.utc)
     coll = patch_db(_FakeCollection(find_docs=[
@@ -118,3 +126,15 @@ def test_get_recent_history_validates_and_drops_id(patch_db):
     assert all("_id" not in it for it in items)
     assert set(items[0]) == {"user_id", "video_id", "watched_at", "created_at", "position_sec"}
     assert items[0]["position_sec"] == 30
+
+
+def test_get_recent_history_skips_malformed_docs(patch_db):
+    now = datetime.now(timezone.utc)
+    coll = patch_db(_FakeCollection(find_docs=[
+        {"_id": "id1", "user_id": "u1", "video_id": "v1",
+         "watched_at": now, "created_at": now, "position_sec": 30},
+        # 필수 필드가 빠진 손상 문서 — 이 문서만 건너뛰고 나머지는 정상 반환돼야 한다.
+        {"_id": "id2", "user_id": "u1", "video_id": "v2"},
+    ]))
+    items = asyncio.run(watch_history.get_recent_history("u1"))
+    assert [it["video_id"] for it in items] == ["v1"]

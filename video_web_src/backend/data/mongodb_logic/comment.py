@@ -27,9 +27,10 @@ async def get_comments(video_id: str, limit: int = 50) -> list[dict]:
     return docs
 
 
-async def delete_comment(comment_id: str, user_id: str) -> bool:
+async def delete_comment(video_id: str, comment_id: str, user_id: str) -> bool:
     """본인이 쓴 댓글만 삭제한다. 삭제됐으면 True, 없거나 본인 것이 아니면 False.
 
+    video_id도 필터에 넣어 URL 경로의 영상에 달린 댓글만 지워지게 한다(경로 계약과 일치).
     잘못된 형식의 comment_id는 ObjectId 변환에서 막고 False를 돌려준다.
     """
     try:
@@ -37,5 +38,5 @@ async def delete_comment(comment_id: str, user_id: str) -> bool:
     except (InvalidId, TypeError):
         return False
     db = get_database()
-    result = await db.comments.delete_one({"_id": oid, "user_id": user_id})
+    result = await db.comments.delete_one({"_id": oid, "video_id": video_id, "user_id": user_id})
     return result.deleted_count > 0
