@@ -71,13 +71,15 @@ The backend is layered by responsibility, and within each layer files are named 
 - `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
 
 **`data/` — storage access, one init module + logic package per store**
-- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
+- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`. The data layer never raises `HTTPException` or orchestrates other stores — it raises domain exceptions from `data/exceptions.py` (e.g. `ChannelAlreadyExists`, `VideoDeletionError`) and HTTP mapping happens in `services/` or `main.py`. Cross-store cleanup (영상 삭제: MinIO→MongoDB→PostgreSQL) lives in `services/video.py:delete_video_owned`, while `postgresql_logic/video.py:delete_video_rows` only deletes PG rows.
 - MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
 - MongoDB: `mongodb_init.py` + `mongodb_logic/` (CRUD access: `video`, `watch_history`, `comment`; re-exported via `__init__.py` so callers use `mongodb.xxx()`) + `mongodb_doc/` (Pydantic document schemas mirroring `postgresql_table/`: `CommentDocument`, `WatchHistoryDocument` — schema/serialization only; CRUD stays in `mongodb_logic/`).
-- `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
+- `exceptions.py` — domain exceptions raised by the data layer (no HTTP coupling): `UserAlreadyExists`/`ChannelAlreadyExists` (mapped to 409 by handlers in `main.py`), `VideoDeletionError` (mapped to 500 by `services/video.py`).
 
-**`model/` — request models**
-- `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`), `history.py` (`WatchProgressForm`), `comment.py` (`CommentCreateForm` with blank/length validation). Re-exported from `model/__init__.py`.
+**`model/` — request & response models**
+- Request: `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`), `history.py` (`WatchProgressForm`), `comment.py` (`CommentCreateForm` with blank/length validation).
+- Response: `response.py` (`MeOut`, `FeedOut`/`VideoCardOut`, `PlaybackOut`/`QualityOut`, `ChannelDetailOut`/`ChannelVideoOut`, `ChannelCreateOut`, `SubscriptionOut`, `LikeStateOut`, `CommentOut`/`CommentListOut`, `HistoryItemOut`/`HistoryListOut`) — wired to routes via `response_model=` for OpenAPI typing and contract fixing. Services still return plain dicts; FastAPI serializes/validates them. The two dual HTML/JSON routes (`GET /video/{id}`, `GET /channel/{id}`) set `response_model` for the JSON branch — returning a `Response` (e.g. `FileResponse`) bypasses it so the HTML branch is unaffected.
+- All re-exported from `model/__init__.py`.
 
 **Shared utilities**
 - `limiter.py` — slowapi `Limiter` + rate-limit constants (`LOGIN_RATE_LIMIT`, `SIGNIN_RATE_LIMIT`, `REFRESH_RATE_LIMIT`).

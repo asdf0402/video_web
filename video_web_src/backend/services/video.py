@@ -1,9 +1,14 @@
+import logging
+
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from ..cache import TTLCache
 from ..data import minio_logic as minio, mongodb_logic as mongodb, postgresql_logic as postgresql
+from ..data.exceptions import VideoDeletionError
+
+log = logging.getLogger(__name__)
 
 # 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
 # 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
@@ -228,14 +233,43 @@ async def delete_video_comment(video_id: str, comment_id: str, current_user) -> 
 
 
 async def delete_video_owned(session: Session, video_id: str, current_user):
-    """채널 소유자만 자신의 영상을 삭제할 수 있도록 권한을 검사한 뒤 정리한다."""
-    # 권한 검사용 동기 DB 읽기는 한 번의 스레드풀 hop으로 묶어 이벤트 루프를 막지 않는다.
+    """채널 소유자만 자신의 영상을 삭제하도록 권한을 검사한 뒤, 저장소 간 정리를 조율한다.
+
+    삭제 순서: 외부 저장소(MinIO → MongoDB)를 먼저 정리하고, 소스 오브 트루스인
+    PostgreSQL 행을 마지막에 지운다. MinIO·MongoDB 삭제는 idempotent(없는 객체/문서
+    삭제는 no-op)하므로, 어느 외부 단계가 실패해도 PG 레코드가 남아 같은 video_id로
+    안전하게 재시도할 수 있다. 마지막 PG 삭제만 실패하면 객체가 이미 지워진 tombstone
+    레코드가 남는데, 이 역시 재시도 시 idempotent 외부 삭제 후 정리된다.
+
+    이 cross-store 오케스트레이션은 서비스 계층의 책임이다 — data/ 계층은 각 저장소의
+    단일 CRUD만 담당한다. 동기 boto3/DB I/O는 스레드풀로 오프로드해 이벤트 루프를 막지
+    않는다(MongoDB await 때문에 이 함수는 async).
+    """
+    # 권한 검사용 동기 DB 읽기는 한 번의 스레드풀 hop으로 묶는다. 레코드는 외부 정리가
+    # 끝날 때까지(재시도 대비) PG에 유지한다.
     video, channel = await run_in_threadpool(_load_video_and_channel, session, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
     if channel is None or channel.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="삭제 권한이 없습니다.")
-    await postgresql.delete_video(session, video_id)
+
+    try:
+        await run_in_threadpool(minio.delete_video_objects, video_id)
+    except Exception:
+        log.exception("영상 삭제 실패 [MinIO] video_id=%s", video_id)
+        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
+
+    try:
+        await mongodb.delete_video_documents(video_id)
+    except Exception:
+        log.exception("영상 삭제 실패 [MongoDB] video_id=%s", video_id)
+        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MongoDB)")
+
+    try:
+        await run_in_threadpool(postgresql.delete_video_rows, session, video)
+    except VideoDeletionError:
+        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")
+
     # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
     _feed_cache.clear()
 

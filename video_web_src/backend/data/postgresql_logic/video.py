@@ -1,10 +1,9 @@
 import logging
 
-from fastapi import HTTPException
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
+from ..exceptions import VideoDeletionError
 from ..postgresql_table.channel_table import Channel
 from ..postgresql_table.playlist_video_table import PlaylistVideo
 from ..postgresql_table.user_table import User
@@ -85,39 +84,13 @@ def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12)
     return videos, channel_names, channel_avatars, total
 
 
-async def delete_video(session: Session, video_id: str):
-    # SPEC "영상 삭제 시 주의": 외부 저장소(MinIO → MongoDB)를 먼저 정리하고, 소스 오브
-    # 트루스인 PostgreSQL을 마지막에 커밋한다. MinIO·MongoDB 삭제는 idempotent(존재하지
-    # 않는 객체/문서 삭제는 no-op)하므로, 어느 외부 단계가 실패해도 PG 레코드가 남아 같은
-    # video_id로 안전하게 재시도할 수 있다. 마지막 PG 커밋만 실패하면 객체가 이미 지워진
-    # tombstone 레코드가 남는데, 이 역시 재시도 시 idempotent 외부 삭제 후 정리된다.
-    from .. import minio_logic as minio, mongodb_logic as mongodb
+def delete_video_rows(session: Session, video: Video) -> None:
+    """Video와 이를 참조하는 FK 행을 한 트랜잭션으로 삭제한다(순수 PostgreSQL, 동기).
 
-    # 존재 확인은 가장 먼저. 레코드는 권한 검사 및 재시도를 위해 마지막까지 유지한다.
-    video = session.get(Video, video_id)
-    if video is None:
-        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-
-    # 동기 boto3 네트워크 호출이라 이벤트 루프를 막지 않도록 스레드풀에서 실행한다
-    # (이 라우트는 MongoDB await 때문에 async지만, sync I/O는 다른 라우트와 동일하게 오프로드).
-    try:
-        await run_in_threadpool(minio.delete_video_objects, video_id)
-    except Exception:
-        log.exception("delete_video 실패 [MinIO] video_id=%s", video_id)
-        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
-
-    try:
-        await mongodb.delete_video_documents(video_id)
-    except Exception:
-        log.exception("delete_video 실패 [MongoDB] video_id=%s", video_id)
-        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MongoDB)")
-
-    # 동기 DB 삭제·커밋도 스레드풀에서 실행한다(헬퍼가 자체적으로 rollback/HTTPException 처리).
-    await run_in_threadpool(_delete_video_rows, session, video)
-
-
-def _delete_video_rows(session: Session, video: Video) -> None:
-    """Video와 이를 참조하는 FK 행을 한 트랜잭션으로 삭제한다(동기 — 스레드풀에서 호출)."""
+    cross-store 정리(MinIO/MongoDB)와 권한 검사·삭제 순서 조율은 상위 services 계층이
+    담당한다(services.video.delete_video_owned). 이 함수는 PostgreSQL 행 삭제만 책임지며,
+    실패 시 도메인 예외 VideoDeletionError를 던진다(HTTP는 알지 않는다).
+    """
     video_id = video.id
     try:
         # Video를 참조하는 FK 행을 먼저 지운다(캐스케이드 미설정 → 명시 삭제 필요).
@@ -140,5 +113,5 @@ def _delete_video_rows(session: Session, video: Video) -> None:
     except Exception:
         session.rollback()
         # 외부 객체/문서는 이미 삭제된 tombstone 상태. 재시도하면 idempotent하게 정리된다.
-        log.exception("delete_video 실패 [PostgreSQL] video_id=%s", video_id)
-        raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")
+        log.exception("영상 행 삭제 실패 [PostgreSQL] video_id=%s", video_id)
+        raise VideoDeletionError("PostgreSQL")
