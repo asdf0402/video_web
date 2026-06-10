@@ -17,15 +17,23 @@ def login_account(request: Request, user: UserLogin, session: SessionDep, respon
 
 @router.post("/refresh")
 @limiter.limit(REFRESH_RATE_LIMIT)
-def refresh(request: Request, response: Response, refresh_token: str | None = Cookie(default=None)):
-    return auth.refresh_access_token(refresh_token, response)
+def refresh(
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    refresh_token: str | None = Cookie(default=None),
+):
+    return auth.refresh_access_token(session, refresh_token, response)
 
 
 @router.post("/logout")
-def logout(response: Response):
-    response.delete_cookie("access_token")
-    response.delete_cookie("refresh_token", path="/refresh")
-    return {"message": "로그아웃 성공"}
+def logout(
+    response: Response,
+    session: SessionDep,
+    access_token: str | None = Cookie(default=None),
+):
+    # 쿠키 삭제 + 서버측 refresh 세션 폐기(access 토큰의 sid 기준, best-effort).
+    return auth.logout(session, access_token, response)
 
 
 @router.post("/sign-in")

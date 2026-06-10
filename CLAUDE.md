@@ -62,7 +62,7 @@ The backend is layered by responsibility, and within each layer files are named 
 - `paths.py` — `FRONTEND_DIR` constant shared by page-serving routes.
 
 **`services/` — business logic (domain-named)**
-- `auth.py` — JWT access/refresh tokens, `login()`, `register_user()`, `get_current_user()` / `get_current_user_optional()`, `refresh_access_token()` (with refresh-token rotation). Cookies are httponly + samesite=lax; refresh cookie scoped to `/refresh`.
+- `auth.py` — JWT access/refresh tokens, `login()`, `register_user()`, `get_current_user()` / `get_current_user_optional()`, `refresh_access_token()`, `logout()`. Refresh tokens carry a `jti` stored server-side (`RefreshToken` table): `/refresh` atomically consumes the old jti row (reuse of a rotated/revoked token → 401) and verifies the user still exists; access tokens carry the jti as `sid` so logout can revoke the session row. Cookies are httponly + samesite=lax; refresh cookie scoped to `/refresh`.
 - `security.py` — `hash_password()` / `verify_password()` (passlib bcrypt).
 - `avatar.py` — generates a default avatar image (Pillow) and uploads it in a background task on signup.
 - `channel.py` — `create_channel()`, `get_channel_data()`, `set_subscription()`.
@@ -71,7 +71,7 @@ The backend is layered by responsibility, and within each layer files are named 
 - `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
 
 **`data/` — storage access, one init module + logic package per store**
-- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`.
+- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`, `refresh_token`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`, `refresh_token`.
 - MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
 - MongoDB: `mongodb_init.py` + `mongodb_logic/` (CRUD access: `video`, `watch_history`, `comment`; re-exported via `__init__.py` so callers use `mongodb.xxx()`) + `mongodb_doc/` (Pydantic document schemas mirroring `postgresql_table/`: `CommentDocument`, `WatchHistoryDocument` — schema/serialization only; CRUD stays in `mongodb_logic/`).
 - `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
