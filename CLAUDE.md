@@ -22,13 +22,16 @@ A video web application with a Korean-language UI: a FastAPI backend and a plain
 - **Frontend**: Plain HTML/CSS/JS (no framework/bundler)
 - **Virtual environment**: `.video_web/` (Python venv in project root)
 
-> Note: there is no `requirements.txt` or dependency declaration in `pyproject.toml` yet — dependencies are installed manually into the `.video_web` venv. `pyproject.toml` currently only holds pytest config.
+> Note: dependencies are declared in `requirements.txt` (pinned to the versions in the `.video_web` venv). `pyproject.toml` currently only holds pytest config.
 
 ## Development Commands
 
 ```bash
 # Activate virtual environment
 source .video_web/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
 
 # Run the backend server
 uvicorn video_web_src.backend.main:app --reload
