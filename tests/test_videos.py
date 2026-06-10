@@ -3,12 +3,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from video_web_src.backend.data import minio_logic, mongodb_logic, postgresql_logic
-from video_web_src.backend.data.postgresql_table.category_table import Category
-from video_web_src.backend.data.postgresql_table.channel_table import Channel
-from video_web_src.backend.data.postgresql_table.user_table import User
-from video_web_src.backend.data.postgresql_table.video_table import Video
-from video_web_src.backend.data.postgresql_table.video_variant_table import VideoVariant
+from video_web_src.backend.data import comment as comment_data, objects, video as video_data, watch_history as watch_history_data
+from video_web_src.backend.data.tables.category import Category
+from video_web_src.backend.data.tables.channel import Channel
+from video_web_src.backend.data.tables.user import User
+from video_web_src.backend.data.tables.video import Video
+from video_web_src.backend.data.tables.video_variant import VideoVariant
 
 
 # GET /video/{id}는 채널처럼 Accept 헤더로 분기한다(JSON 요청만 재생 데이터, 그 외엔 player.html).
@@ -56,16 +56,16 @@ def _seed_video(db: Session, *, owner_id="owner", status="ready",
 @pytest.fixture
 def patch_external(monkeypatch):
     # presign은 가짜 URL, 조회수 증가 백그라운드 작업은 무력화(별도 엔진/테이블 회피).
-    monkeypatch.setattr(minio_logic, "get_video_url", lambda key, **k: f"signed://{key}")
-    monkeypatch.setattr(minio_logic, "get_presigned_url", lambda key, **k: f"signed://{key}")
-    monkeypatch.setattr(postgresql_logic, "increment_view_count", lambda *a, **k: None)
+    monkeypatch.setattr(video_data, "get_video_url", lambda key, **k: f"signed://{key}")
+    monkeypatch.setattr(objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    monkeypatch.setattr(video_data, "increment_view_count", lambda *a, **k: None)
     # 로그인 사용자의 ready 영상 재생은 시청기록(Mongo)을 읽고/쓰므로 무력화한다.
     async def _azero(*a, **k):
         return 0
     async def _anoop(*a, **k):
         return None
-    monkeypatch.setattr(mongodb_logic, "get_position", _azero)
-    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _anoop)
+    monkeypatch.setattr(watch_history_data, "get_position", _azero)
+    monkeypatch.setattr(watch_history_data, "upsert_watch_history", _anoop)
 
 
 # ── 재생(playback) ───────────────────────────────────────
@@ -149,8 +149,8 @@ def patch_delete(monkeypatch):
     # 외부 저장소 정리 부수효과를 차단한다(MinIO 동기, Mongo 비동기).
     async def _adelete(*a, **k):
         return None
-    monkeypatch.setattr(minio_logic, "delete_video_objects", lambda *a, **k: None)
-    monkeypatch.setattr(mongodb_logic, "delete_video_documents", _adelete)
+    monkeypatch.setattr(video_data, "delete_video_objects", lambda *a, **k: None)
+    monkeypatch.setattr(video_data, "delete_video_documents", _adelete)
 
 
 def test_delete_video_by_owner(auth_client, db_session, patch_delete, patch_external):
@@ -178,7 +178,7 @@ def test_playback_includes_resume_position(auth_client, db_session, patch_extern
     # get_position이 내려준 저장 위치가 재생 응답의 resume_position_sec로 노출된다.
     async def _pos(*a, **k):
         return 42
-    monkeypatch.setattr(mongodb_logic, "get_position", _pos)
+    monkeypatch.setattr(watch_history_data, "get_position", _pos)
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username, status="ready")
     data = client.get(f"/video/{video.id}", headers=JSON).json()
@@ -189,7 +189,7 @@ def test_playback_records_watch_history_for_logged_in(auth_client, db_session, p
     calls = []
     async def _capture(user_id, video_id, position_sec=None):
         calls.append((user_id, video_id, position_sec))
-    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    monkeypatch.setattr(watch_history_data, "upsert_watch_history", _capture)
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username, status="ready")
     assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
@@ -201,7 +201,7 @@ def test_playback_no_history_for_anonymous(client: TestClient, db_session, patch
     calls = []
     async def _capture(*a, **k):
         calls.append(a)
-    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    monkeypatch.setattr(watch_history_data, "upsert_watch_history", _capture)
     _, video = _seed_video(db_session, status="ready")
     assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
     assert calls == []  # 비로그인은 시청기록을 남기지 않는다.
@@ -221,7 +221,7 @@ def test_save_progress_persists(auth_client, monkeypatch):
     calls = []
     async def _capture(user_id, video_id, position_sec=None):
         calls.append((user_id, video_id, position_sec))
-    monkeypatch.setattr(mongodb_logic, "upsert_watch_history", _capture)
+    monkeypatch.setattr(watch_history_data, "upsert_watch_history", _capture)
     client, username = auth_client
     assert client.post("/video/v1/progress", json={"position_sec": 120}).status_code == 204
     assert calls == [(username, "v1", 120)]
@@ -249,7 +249,7 @@ def test_history_lists_recent_with_meta(auth_client, db_session, patch_external,
             {"video_id": "deleted-id", "position_sec": 0, "watched_at": "2026-06-07T00:00:00+00:00"},
             {"video_id": v2.id, "position_sec": 0, "watched_at": "2026-06-06T00:00:00+00:00"},
         ]
-    monkeypatch.setattr(mongodb_logic, "get_recent_history", _recent)
+    monkeypatch.setattr(watch_history_data, "get_recent_history", _recent)
 
     items = client.get("/history").json()["history"]
     assert [it["id"] for it in items] == [v1.id, v2.id]  # 없는 영상은 누락, 순서 보존
@@ -275,7 +275,7 @@ def test_add_comment_rejects_blank(auth_client, db_session):
 def test_add_comment_missing_video_404(auth_client, monkeypatch):
     async def _add(*a, **k):  # 호출되면 안 되지만 안전망으로 무력화
         return {}
-    monkeypatch.setattr(mongodb_logic, "add_comment", _add)
+    monkeypatch.setattr(comment_data, "add_comment", _add)
     client, _ = auth_client
     assert client.post("/video/no-such/comments", json={"text": "안녕"}).status_code == 404
 
@@ -286,7 +286,7 @@ def test_add_comment_success(auth_client, db_session, patch_external, monkeypatc
         calls.append((video_id, user_id, text))
         return {"_id": "c1", "video_id": video_id, "user_id": user_id, "text": text,
                 "likes": 0, "created_at": "2026-06-08T00:00:00+00:00"}
-    monkeypatch.setattr(mongodb_logic, "add_comment", _add)
+    monkeypatch.setattr(comment_data, "add_comment", _add)
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username, status="ready")
 
@@ -310,7 +310,7 @@ def test_get_comments_lists_with_meta(auth_client, db_session, patch_external, m
             {"_id": "c2", "user_id": "ghost", "text": "탈퇴유저 댓글", "likes": 0,
              "created_at": "2026-06-07T00:00:00+00:00"},
         ]
-    monkeypatch.setattr(mongodb_logic, "get_comments", _get)
+    monkeypatch.setattr(comment_data, "get_comments", _get)
 
     data = client.get(f"/video/{video.id}/comments").json()
     assert data["total"] == 2
@@ -325,7 +325,7 @@ def test_get_comments_lists_with_meta(auth_client, db_session, patch_external, m
 def test_get_comments_allows_anonymous(client: TestClient, db_session, monkeypatch):
     async def _get(video_id, limit=50):
         return []
-    monkeypatch.setattr(mongodb_logic, "get_comments", _get)
+    monkeypatch.setattr(comment_data, "get_comments", _get)
     _, video = _seed_video(db_session, status="ready")
     res = client.get(f"/video/{video.id}/comments")
     assert res.status_code == 200
@@ -339,7 +339,7 @@ def test_delete_comment_requires_login(client: TestClient):
 def test_delete_comment_not_found_404(auth_client, monkeypatch):
     async def _del(video_id, comment_id, user_id):
         return False  # 없거나, 해당 영상의 댓글이 아니거나, 본인 것이 아님
-    monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
+    monkeypatch.setattr(comment_data, "delete_comment", _del)
     client, _ = auth_client
     assert client.delete("/video/v1/comments/c1").status_code == 404
 
@@ -349,7 +349,7 @@ def test_delete_comment_success(auth_client, monkeypatch):
     async def _del(video_id, comment_id, user_id):
         calls.append((video_id, comment_id, user_id))
         return True
-    monkeypatch.setattr(mongodb_logic, "delete_comment", _del)
+    monkeypatch.setattr(comment_data, "delete_comment", _del)
     client, username = auth_client
     assert client.delete("/video/v1/comments/c1").status_code == 204
     # URL 경로의 video_id까지 그대로 전달돼 삭제 필터에 쓰인다.

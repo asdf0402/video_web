@@ -1,8 +1,8 @@
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from ..exceptions import ChannelAlreadyExists
-from ..postgresql_table.channel_table import Channel
+from .exceptions import ChannelAlreadyExists
+from .tables.channel import Channel
 
 
 def get_or_create_channel(session: Session, owner_id: str) -> Channel:

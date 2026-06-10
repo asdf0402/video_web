@@ -5,8 +5,7 @@ import logging
 from PIL import Image, ImageDraw, ImageFont
 from sqlmodel import Session, select
 
-from ..data.minio_init import BUCKET_NAME, get_minio_client
-from ..data.postgresql_init import postgresql_engine
+from ..data.database_init import BUCKET_NAME, get_minio_client, postgresql_engine
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +77,7 @@ def _upload_to_minio(user_id: str, name: str) -> str:
 
 def upload_avatar_bg(user_id: str, name: str) -> None:
     """백그라운드 태스크: 아바타 생성·업로드 후 DB에 avatar_url 저장. 실패해도 로그만 남긴다."""
-    from ..data.postgresql_table.user_table import User
+    from ..data.tables import User
 
     try:
         key = _upload_to_minio(user_id, name)

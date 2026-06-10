@@ -5,7 +5,15 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from ..cache import TTLCache
-from ..data import minio_logic as minio, mongodb_logic as mongodb, postgresql_logic as postgresql
+from ..data import (
+    channel as channel_data,
+    comment as comment_data,
+    objects,
+    user as user_data,
+    video as video_data,
+    video_like as video_like_data,
+    watch_history as watch_history_data,
+)
 from ..data.exceptions import VideoDeletionError
 
 log = logging.getLogger(__name__)
@@ -22,7 +30,7 @@ def get_videos_feed(session: Session, page: int = 1) -> dict:
     cached = _feed_cache.get(page)
     if cached is not None:
         return cached
-    videos, channel_names, channel_avatars, total = postgresql.get_public_videos_page(session, page)
+    videos, channel_names, channel_avatars, total = video_data.get_public_videos_page(session, page)
     result = {
         "videos": [
             {
@@ -31,11 +39,11 @@ def get_videos_feed(session: Session, page: int = 1) -> dict:
                 "channel_id": v.channel_id,
                 "channel_name": channel_names.get(v.channel_id, ""),
                 "channel_avatar": (
-                    minio.get_presigned_url(channel_avatars[v.channel_id])
+                    objects.get_presigned_url(channel_avatars[v.channel_id])
                     if channel_avatars.get(v.channel_id)
                     else None
                 ),
-                "thumbnail_url": minio.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "thumbnail_url": objects.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
                 "views": v.view_count,
                 "uploaded_at": v.uploaded_at.isoformat(),
             }
@@ -55,11 +63,11 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
     Range 요청을 처리하므로 구간 탐색이 가능). private 영상은 채널 소유자에게만
     노출하고, 그 외에는 존재 자체를 숨기려고 404를 돌려준다.
     """
-    video = postgresql.get_video_by_id(session, video_id)
+    video = video_data.get_video_by_id(session, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
 
-    channel = postgresql.get_channel_by_id(session, video.channel_id)
+    channel = channel_data.get_channel_by_id(session, video.channel_id)
 
     if video.visibility == "private":
         if current_user is None or channel is None or channel.owner_id != current_user.id:
@@ -76,21 +84,21 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
             "qualities": [],
         }
 
-    variants = postgresql.get_video_variants(session, video_id)
+    variants = video_data.get_video_variants(session, video_id)
     qualities = [
-        {"resolution": v.resolution, "url": minio.get_video_url(v.minio_key)}
+        {"resolution": v.resolution, "url": video_data.get_video_url(v.minio_key)}
         for v in variants
     ]
     # 기본 재생 URL: video.minio_key(최고화질)는 이미 qualities에 포함된 동일 객체이므로
     # 그 presign을 재사용한다(서명 1회 절약). 매칭이 없을 때만 따로 서명한다.
     url_by_key = {v.minio_key: q["url"] for v, q in zip(variants, qualities)}
     if video.minio_key:
-        default_url = url_by_key.get(video.minio_key) or minio.get_video_url(video.minio_key)
+        default_url = url_by_key.get(video.minio_key) or video_data.get_video_url(video.minio_key)
     else:
         default_url = qualities[0]["url"] if qualities else None
 
-    owner = postgresql.get_user_by_id(session, channel.owner_id) if channel else None
-    like_count, liked = postgresql.get_like_state(
+    owner = user_data.get_user_by_id(session, channel.owner_id) if channel else None
+    like_count, liked = video_like_data.get_like_state(
         session, video_id, current_user.id if current_user else None
     )
     return {
@@ -103,7 +111,7 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
         "duration_sec": video.duration_sec,
         "channel_id": video.channel_id,
         "channel_name": owner.name if owner else "",
-        "channel_avatar": minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
+        "channel_avatar": objects.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "default_url": default_url,
         "qualities": qualities,
         "like_count": like_count,
@@ -113,9 +121,9 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
 
 def set_video_like(session: Session, video_id: str, current_user, liked: bool) -> dict:
     """현재 유저의 좋아요를 추가/제거한다. 없는 영상이면 404. 갱신된 상태를 반환한다."""
-    if postgresql.get_video_by_id(session, video_id) is None:
+    if video_data.get_video_by_id(session, video_id) is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-    like_count = postgresql.set_like(session, current_user.id, video_id, liked)
+    like_count = video_like_data.set_like(session, current_user.id, video_id, liked)
     return {"liked": liked, "like_count": like_count}
 
 
@@ -131,7 +139,7 @@ async def get_playback_with_resume(session: Session, video_id: str, current_user
     """
     data = await run_in_threadpool(get_playback_data, session, video_id, current_user)
     if current_user is not None and data.get("status") == "ready":
-        data["resume_position_sec"] = await mongodb.get_position(current_user.id, video_id)
+        data["resume_position_sec"] = await watch_history_data.get_position(current_user.id, video_id)
     else:
         data["resume_position_sec"] = 0
     return data
@@ -139,17 +147,17 @@ async def get_playback_with_resume(session: Session, video_id: str, current_user
 
 async def record_watch_history(user_id: str, video_id: str) -> None:
     """영상을 열었다는 사실을 기록한다(위치 미변경). 로드 시 background task가 호출."""
-    await mongodb.upsert_watch_history(user_id, video_id)
+    await watch_history_data.upsert_watch_history(user_id, video_id)
 
 
 async def save_watch_progress(user_id: str, video_id: str, position_sec: int) -> None:
     """현재 재생 위치를 저장한다(이어보기용). player.js의 주기 보고가 호출."""
-    await mongodb.upsert_watch_history(user_id, video_id, position_sec)
+    await watch_history_data.upsert_watch_history(user_id, video_id, position_sec)
 
 
 async def get_watch_history(session: Session, user_id: str) -> dict:
     """내 시청기록을 최근 본 순으로 반환한다. Mongo 기록 + PostgreSQL 영상 메타를 합친다."""
-    docs = await mongodb.get_recent_history(user_id)
+    docs = await watch_history_data.get_recent_history(user_id)
     items = await run_in_threadpool(_build_history_items, session, docs)
     return {"history": items}
 
@@ -160,11 +168,11 @@ def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
     이미 삭제된 영상은 건너뛴다(Mongo 정리 전 레이스 등 방어)."""
     items: list[dict] = []
     for doc in docs:
-        video = postgresql.get_video_by_id(session, doc["video_id"])
+        video = video_data.get_video_by_id(session, doc["video_id"])
         if video is None:
             continue
-        channel = postgresql.get_channel_by_id(session, video.channel_id)
-        owner = postgresql.get_user_by_id(session, channel.owner_id) if channel else None
+        channel = channel_data.get_channel_by_id(session, video.channel_id)
+        owner = user_data.get_user_by_id(session, channel.owner_id) if channel else None
         watched_at = doc.get("watched_at")
         items.append({
             "id": video.id,
@@ -172,9 +180,9 @@ def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
             "channel_id": video.channel_id,
             "channel_name": owner.name if owner else "",
             "channel_avatar": (
-                minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None
+                objects.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None
             ),
-            "thumbnail_url": minio.get_presigned_url(video.thumbnail_key) if video.thumbnail_key else None,
+            "thumbnail_url": objects.get_presigned_url(video.thumbnail_key) if video.thumbnail_key else None,
             "uploaded_at": video.uploaded_at.isoformat(),
             "duration_sec": video.duration_sec,
             "position_sec": doc.get("position_sec", 0),
@@ -188,17 +196,17 @@ def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
 
 async def add_video_comment(session: Session, video_id: str, user_id: str, text: str) -> dict:
     """영상에 댓글을 단다. 없는 영상이면 404. 저장된 댓글을 카드 dict로 반환한다."""
-    video = await run_in_threadpool(postgresql.get_video_by_id, session, video_id)
+    video = await run_in_threadpool(video_data.get_video_by_id, session, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-    doc = await mongodb.add_comment(video_id, user_id, text)
+    doc = await comment_data.add_comment(video_id, user_id, text)
     items = await run_in_threadpool(_build_comment_items, session, [doc])
     return items[0]
 
 
 async def get_video_comments(session: Session, video_id: str) -> dict:
     """한 영상의 댓글을 최신순으로 작성자 메타와 함께 반환한다."""
-    docs = await mongodb.get_comments(video_id)
+    docs = await comment_data.get_comments(video_id)
     items = await run_in_threadpool(_build_comment_items, session, docs)
     return {"comments": items, "total": len(items)}
 
@@ -209,7 +217,7 @@ def _build_comment_items(session: Session, docs: list[dict]) -> list[dict]:
     _build_history_items와 같은 패턴. 작성자가 탈퇴 등으로 없으면 빈 값으로 둔다."""
     items: list[dict] = []
     for doc in docs:
-        author = postgresql.get_user_by_id(session, doc["user_id"])
+        author = user_data.get_user_by_id(session, doc["user_id"])
         created_at = doc.get("created_at")
         items.append({
             "id": str(doc["_id"]),
@@ -217,7 +225,7 @@ def _build_comment_items(session: Session, docs: list[dict]) -> list[dict]:
             "user_id": doc["user_id"],
             "author_name": author.name if author else "",
             "author_avatar": (
-                minio.get_presigned_url(author.avatar_url) if author and author.avatar_url else None
+                objects.get_presigned_url(author.avatar_url) if author and author.avatar_url else None
             ),
             "likes": doc.get("likes", 0),
             "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else created_at,
@@ -227,7 +235,7 @@ def _build_comment_items(session: Session, docs: list[dict]) -> list[dict]:
 
 async def delete_video_comment(video_id: str, comment_id: str, current_user) -> None:
     """본인이 쓴 댓글만 삭제한다. 없거나 본인 것이 아니면 404."""
-    deleted = await mongodb.delete_comment(video_id, comment_id, current_user.id)
+    deleted = await comment_data.delete_comment(video_id, comment_id, current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="댓글을 찾을 수 없습니다.")
 
@@ -254,19 +262,19 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
         raise HTTPException(status_code=403, detail="삭제 권한이 없습니다.")
 
     try:
-        await run_in_threadpool(minio.delete_video_objects, video_id)
+        await run_in_threadpool(video_data.delete_video_objects, video_id)
     except Exception:
         log.exception("영상 삭제 실패 [MinIO] video_id=%s", video_id)
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MinIO)")
 
     try:
-        await mongodb.delete_video_documents(video_id)
+        await video_data.delete_video_documents(video_id)
     except Exception:
         log.exception("영상 삭제 실패 [MongoDB] video_id=%s", video_id)
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (MongoDB)")
 
     try:
-        await run_in_threadpool(postgresql.delete_video_rows, session, video)
+        await run_in_threadpool(video_data.delete_video_rows, session, video)
     except VideoDeletionError:
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")
 
@@ -276,8 +284,8 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
 
 def _load_video_and_channel(session: Session, video_id: str):
     """삭제 권한 검사에 필요한 video·channel을 함께 조회한다(동기 — 스레드풀에서 호출)."""
-    video = postgresql.get_video_by_id(session, video_id)
+    video = video_data.get_video_by_id(session, video_id)
     if video is None:
         return None, None
-    channel = postgresql.get_channel_by_id(session, video.channel_id)
+    channel = channel_data.get_channel_by_id(session, video.channel_id)
     return video, channel

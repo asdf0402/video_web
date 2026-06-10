@@ -10,9 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 from .web import router as web_router
 from pathlib import Path
-from .data.postgresql_init import create_db_and_tables
-from .data.mongodb_init import create_indexes
-from .data.minio_init import ensure_bucket
+from .data.database_init import create_db_and_tables, create_indexes, ensure_bucket
 from .data.exceptions import ChannelAlreadyExists, UserAlreadyExists
 from .services.upload import reap_stuck_processing_videos
 

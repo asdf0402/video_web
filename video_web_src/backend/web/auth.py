@@ -4,8 +4,8 @@ from ..limiter import limiter, LOGIN_RATE_LIMIT, SIGNIN_RATE_LIMIT, REFRESH_RATE
 from ..model import UserLogin, UserSignup
 from ..model import MeOut
 from ..services import auth
-from ..data.postgresql_init import SessionDep
-from ..data import minio_logic as minio, postgresql_logic as postgresql
+from ..data.database_init import SessionDep
+from ..data import channel as channel_data, objects
 
 router = APIRouter()
 
@@ -38,8 +38,8 @@ def create_user(request: Request, user: UserSignup, session: SessionDep, backgro
 @router.get("/me", response_model=MeOut)
 def get_me(session: SessionDep, token: str = Cookie(None, alias="access_token")):
     current_user = auth.get_current_user(session, token)
-    avatar = minio.get_presigned_url(current_user.avatar_url) if current_user.avatar_url else None
-    channel = postgresql.get_channel_by_owner_id(session, current_user.id)
+    avatar = objects.get_presigned_url(current_user.avatar_url) if current_user.avatar_url else None
+    channel = channel_data.get_channel_by_owner_id(session, current_user.id)
     return {
         "username": current_user.id,
         "email": current_user.email,

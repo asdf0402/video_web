@@ -7,10 +7,14 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from ..data.postgresql_table.video_table import Video
-from ..data.postgresql_table.video_variant_table import VideoVariant
-from ..data import minio_logic as minio, postgresql_logic as postgresql
-from ..data.postgresql_init import postgresql_engine
+from ..data import (
+    category as category_data,
+    channel as channel_data,
+    objects,
+    video as video_data,
+)
+from ..data.database_init import postgresql_engine
+from ..data.tables import Video, VideoVariant
 from ..model import VideoUploadForm
 from . import transcode
 
@@ -59,7 +63,7 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
 
     # 사용자가 올린 썸네일은 MinIO 쓰기 전에 content-type을 화이트리스트로 선검증한다.
     if form.thumbnail is not None and form.thumbnail.filename:
-        if (form.thumbnail.content_type or "") not in minio.ALLOWED_IMAGE_TYPES:
+        if (form.thumbnail.content_type or "") not in video_data.ALLOWED_IMAGE_TYPES:
             raise HTTPException(status_code=400, detail="지원하지 않는 썸네일 형식입니다.")
 
     # 멀티파트 본문 길이로 빠른 선차단(권위 있는 검사는 아래 스트리밍 래퍼가 수행).
@@ -67,8 +71,8 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
         raise HTTPException(status_code=413, detail="파일이 너무 큽니다.")
 
     visibility = form.visibility if form.visibility in _ALLOWED_VISIBILITY else "public"
-    channel = postgresql.get_or_create_channel(session, current_user.id)
-    category = postgresql.get_or_create_default_category(session)
+    channel = channel_data.get_or_create_channel(session, current_user.id)
+    category = category_data.get_or_create_default_category(session)
 
     video = Video(
         channel_id=channel.id,
@@ -85,11 +89,11 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
         # 1) 원본을 크기 제한을 걸어 MinIO raw 객체로 스트리밍 저장한다.
         form.file.file.seek(0)
         reader = _LimitedReader(form.file.file, MAX_UPLOAD_BYTES)
-        minio.upload_raw_object(video_id, reader, form.file.content_type)
+        video_data.upload_raw_object(video_id, reader, form.file.content_type)
 
         # 2) 사용자가 썸네일을 올렸으면 지금 저장한다(작은 파일).
         if form.thumbnail is not None and form.thumbnail.filename:
-            video.thumbnail_key = minio.upload_thumbnail_object(video_id, form.thumbnail)
+            video.thumbnail_key = video_data.upload_thumbnail_object(video_id, form.thumbnail)
 
         # 3) 처리 중 상태로 레코드를 만든다(변환 결과는 백그라운드에서 채움).
         session.add(video)
@@ -128,7 +132,7 @@ def process_video(video_id: str) -> None:
     """
     workdir = tempfile.mkdtemp(prefix=f"vw_transcode_{video_id}_")
     with Session(postgresql_engine) as session:
-        video = postgresql.get_video_by_id(session, video_id)
+        video = video_data.get_video_by_id(session, video_id)
         if video is None:
             log.warning("처리할 영상을 찾을 수 없음 video_id=%s", video_id)
             _rmtree(workdir)
@@ -136,7 +140,7 @@ def process_video(video_id: str) -> None:
         try:
             # 1) raw 원본을 내려받아 ffmpeg 입력으로 쓴다.
             src_path = os.path.join(workdir, "source")
-            minio.download_object(minio.raw_key(video_id), src_path)
+            objects.download_object(video_data.raw_key(video_id), src_path)
 
             # 2) 원본 해상도/길이 파악 → 만들 화질 결정(원본 이하만, 업스케일 방지).
             src_height, duration_sec = transcode.probe(src_path)
@@ -147,14 +151,14 @@ def process_video(video_id: str) -> None:
             for height in heights:
                 out_path = os.path.join(workdir, f"{height}p.mp4")
                 transcode.transcode(src_path, height, out_path)
-                key = minio.upload_video_variant(video_id, height, out_path)
+                key = video_data.upload_video_variant(video_id, height, out_path)
                 variants.append(VideoVariant(video_id=video_id, resolution=height, minio_key=key))
 
             # 4) 썸네일: 요청 단계에서 저장되지 않았으면 프레임에서 자동 추출한다.
             if not video.thumbnail_key:
                 thumb_path = os.path.join(workdir, "thumbnail.jpg")
                 transcode.extract_thumbnail(src_path, thumb_path, at_sec=min(1.0, duration_sec / 2))
-                video.thumbnail_key = minio.upload_thumbnail_path(video_id, thumb_path)
+                video.thumbnail_key = video_data.upload_thumbnail_path(video_id, thumb_path)
 
             # 5) 한 트랜잭션으로 변환 결과를 확정한다.
             video.minio_key = variants[0].minio_key  # 가장 높은 화질을 기본 재생 키로
@@ -167,7 +171,7 @@ def process_video(video_id: str) -> None:
 
             # 6) 변환 성공 후 원본 raw는 더 필요 없으므로 정리한다(디스크 절약).
             try:
-                minio.delete_object(minio.raw_key(video_id))
+                objects.delete_object(video_data.raw_key(video_id))
             except Exception:
                 log.exception("변환 성공 후 raw 객체 정리 실패 video_id=%s", video_id)
         except Exception:
@@ -204,7 +208,7 @@ def _mark_failed(session: Session, video_id: str) -> None:
     """변환 실패한 영상을 status="failed"로 표시한다(부분 트랜잭션은 롤백 후)."""
     session.rollback()
     try:
-        video = postgresql.get_video_by_id(session, video_id)
+        video = video_data.get_video_by_id(session, video_id)
         if video is not None:
             video.status = "failed"
             session.add(video)
@@ -216,7 +220,7 @@ def _mark_failed(session: Session, video_id: str) -> None:
 
 def _cleanup_minio(video_id: str) -> None:
     try:
-        minio.delete_video_objects(video_id)
+        video_data.delete_video_objects(video_id)
     except Exception:
         log.exception("실패 후 MinIO 객체 정리 실패 video_id=%s", video_id)
 

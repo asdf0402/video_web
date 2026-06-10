@@ -1,0 +1,239 @@
+"""video 도메인 데이터 접근 — 저장소별 섹션(PostgreSQL/MongoDB/MinIO)으로 구성.
+
+각 함수는 단일 저장소만 다룬다. cross-store 조합(삭제 순서 조율 등)은 services 계층의
+책임이다(services.video.delete_video_owned). 함수명이 저장소를 드러낸다:
+delete_video_rows(PG) / delete_video_documents(Mongo) / delete_video_objects(MinIO).
+"""
+
+import logging
+
+from fastapi import UploadFile
+from sqlalchemy import func, update
+from sqlmodel import Session, col, select
+
+from .database_init.minio import BUCKET_NAME, get_minio_client
+from .database_init.mongodb import get_database
+from .exceptions import VideoDeletionError
+from .objects import get_presigned_url
+from .tables.channel import Channel
+from .tables.playlist_video import PlaylistVideo
+from .tables.user import User
+from .tables.video import Video
+from .tables.video_like import VideoLike
+from .tables.video_variant import VideoVariant
+
+log = logging.getLogger(__name__)
+
+
+# ── PostgreSQL: 영상 행(메타데이터) ─────────────────────────
+
+def get_video_by_id(session: Session, video_id: str) -> Video | None:
+    return session.get(Video, video_id)
+
+
+def increment_view_count(video_id: str):
+    # 원자적 단일 UPDATE로 갱신 유실(race)을 막는다. 자체 세션을 여는 이유는
+    # 요청 세션이 응답 직후 닫혀 BackgroundTask에서 재사용할 수 없기 때문.
+    from .database_init.postgresql import postgresql_engine
+
+    with Session(postgresql_engine) as session:
+        session.execute(
+            update(Video).where(Video.id == video_id).values(view_count=Video.view_count + 1)
+        )
+        session.commit()
+
+
+def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
+    return session.exec(
+        select(VideoVariant)
+        .where(VideoVariant.video_id == video_id)
+        .order_by(col(VideoVariant.resolution).desc())
+    ).all()
+
+
+def get_channel_videos_page(session: Session, channel_id: str, page: int = 1, page_size: int = 12):
+    offset = (page - 1) * page_size
+    total = session.exec(
+        select(func.count(Video.id)).where(Video.channel_id == channel_id)
+    ).one()
+    videos = session.exec(
+        select(Video)
+        .where(Video.channel_id == channel_id)
+        .order_by(Video.uploaded_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    ).all()
+    return videos, total
+
+
+def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12):
+    offset = (page - 1) * page_size
+    # 처리 완료(ready)된 공개 영상만 노출한다(처리중/실패 영상은 홈에서 숨김).
+    total = session.exec(
+        select(func.count(Video.id))
+        .where(Video.visibility == "public", Video.status == "ready")
+    ).one()
+    videos = session.exec(
+        select(Video)
+        .where(Video.visibility == "public", Video.status == "ready")
+        .order_by(Video.uploaded_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    ).all()
+    channel_ids = {v.channel_id for v in videos}
+    channel_names: dict[str, str] = {}
+    channel_avatars: dict[str, str | None] = {}
+    if channel_ids:
+        # Channel⨝User 단일 JOIN으로 채널명·아바타를 한 번에 가져온다(채널마다
+        # User를 개별 조회하던 N+1 제거). owner_id는 unique FK라 JOIN이 가볍다.
+        rows = session.exec(
+            select(Channel.id, User.name, User.avatar_url)
+            .join(User, col(Channel.owner_id) == col(User.id))
+            .where(col(Channel.id).in_(list(channel_ids)))
+        ).all()
+        for ch_id, name, avatar in rows:
+            channel_names[ch_id] = name
+            channel_avatars[ch_id] = avatar
+    return videos, channel_names, channel_avatars, total
+
+
+def delete_video_rows(session: Session, video: Video) -> None:
+    """Video와 이를 참조하는 FK 행을 한 트랜잭션으로 삭제한다(순수 PostgreSQL, 동기).
+
+    cross-store 정리(MinIO/MongoDB)와 권한 검사·삭제 순서 조율은 상위 services 계층이
+    담당한다(services.video.delete_video_owned). 이 함수는 PostgreSQL 행 삭제만 책임지며,
+    실패 시 도메인 예외 VideoDeletionError를 던진다(HTTP는 알지 않는다).
+    """
+    video_id = video.id
+    try:
+        # Video를 참조하는 FK 행을 먼저 지운다(캐스케이드 미설정 → 명시 삭제 필요).
+        # ORM relationship이 없어 삭제 순서가 자동 보장되지 않으므로 flush로 먼저 확정한다.
+        for variant in session.exec(
+            select(VideoVariant).where(VideoVariant.video_id == video_id)
+        ).all():
+            session.delete(variant)
+        for like in session.exec(
+            select(VideoLike).where(VideoLike.video_id == video_id)
+        ).all():
+            session.delete(like)
+        for pv in session.exec(
+            select(PlaylistVideo).where(PlaylistVideo.video_id == video_id)
+        ).all():
+            session.delete(pv)
+        session.flush()
+        session.delete(video)
+        session.commit()
+    except Exception:
+        session.rollback()
+        # 외부 객체/문서는 이미 삭제된 tombstone 상태. 재시도하면 idempotent하게 정리된다.
+        log.exception("영상 행 삭제 실패 [PostgreSQL] video_id=%s", video_id)
+        raise VideoDeletionError("PostgreSQL")
+
+
+# ── MongoDB: 영상에 딸린 문서(댓글·시청기록·피드백) ─────────
+
+async def delete_video_documents(video_id: str) -> None:
+    db = get_database()
+    await db.comments.delete_many({"video_id": video_id})
+    await db.watch_history.delete_many({"video_id": video_id})
+    await db.user_feedback.delete_many({"video_id": video_id})
+
+
+# ── MinIO: 영상 객체(원본·화질별 변형·썸네일) ───────────────
+
+RAW_SUFFIX = "raw"
+
+# 사용자 업로드 썸네일에 허용하는 content-type → 저장 확장자.
+# 클라이언트가 보낸 파일명 확장자는 신뢰하지 않고 이 맵으로 강제한다.
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+def get_video_url(object_key: str, expires_hours: int = 6) -> str:
+    """재생용 presigned URL. 일시정지/탐색 대비 만료를 길게 둔다."""
+    return get_presigned_url(object_key, expires_hours=expires_hours)
+
+
+def raw_key(video_id: str) -> str:
+    return f"videos/{video_id}/{RAW_SUFFIX}"
+
+
+def upload_raw_object(video_id: str, fileobj, content_type: str | None = None) -> str:
+    """업로드된 원본을 변환 전 그대로 MinIO에 보존한다(백그라운드 트랜스코딩이 받아감).
+
+    fileobj는 read()를 지원하는 파일류 객체. 크기 제한을 거는 래퍼를 그대로 넘기면
+    제한 초과 시 래퍼가 예외를 던지고 boto3가 멀티파트 업로드를 중단한다.
+    """
+    key = raw_key(video_id)
+    get_minio_client().upload_fileobj(
+        fileobj,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": content_type or "application/octet-stream"},
+    )
+    return key
+
+
+def upload_video_variant(video_id: str, resolution: int, local_path: str) -> str:
+    """변환된 화질별 mp4(로컬 경로)를 MinIO에 올리고 키를 반환한다."""
+    key = f"videos/{video_id}/{resolution}p.mp4"
+    get_minio_client().upload_file(
+        local_path,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": "video/mp4"},
+    )
+    return key
+
+
+def upload_thumbnail_path(video_id: str, local_path: str) -> str:
+    """자동 추출한 썸네일(로컬 jpg 경로)을 MinIO에 올리고 키를 반환한다."""
+    key = f"videos/{video_id}/thumbnail.jpg"
+    get_minio_client().upload_file(
+        local_path,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": "image/jpeg"},
+    )
+    return key
+
+
+def upload_thumbnail_object(video_id: str, upload_file: UploadFile) -> str:
+    # 클라이언트 content_type을 화이트리스트로 검증하고, 확장자/ContentType은
+    # 클라이언트 파일명이 아니라 검증된 맵에서 정한 값으로 강제한다.
+    content_type = upload_file.content_type or ""
+    ext = ALLOWED_IMAGE_TYPES.get(content_type)
+    if ext is None:
+        raise ValueError(f"지원하지 않는 썸네일 형식입니다: {content_type or 'unknown'}")
+    key = f"videos/{video_id}/thumbnail{ext}"
+    get_minio_client().upload_fileobj(
+        upload_file.file,
+        BUCKET_NAME,
+        key,
+        ExtraArgs={"ContentType": content_type},
+    )
+    return key
+
+
+def delete_video_objects(video_id: str) -> None:
+    client = get_minio_client()
+    prefix = f"videos/{video_id}/"
+    paginator = client.get_paginator("list_objects_v2")
+    keys = [
+        obj["Key"]
+        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=prefix)
+        for obj in page.get("Contents", [])
+    ]
+    if keys:
+        result = client.delete_objects(
+            Bucket=BUCKET_NAME,
+            Delete={"Objects": [{"Key": k} for k in keys]},
+        )
+        errors = result.get("Errors", [])
+        if errors:
+            for err in errors:
+                log.error("MinIO 객체 삭제 실패: %s", err)
+            raise RuntimeError("MinIO 객체 일부 삭제 실패")

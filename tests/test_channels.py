@@ -3,11 +3,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from video_web_src.backend.data import minio_logic
-from video_web_src.backend.data.postgresql_table.category_table import Category
-from video_web_src.backend.data.postgresql_table.channel_table import Channel
-from video_web_src.backend.data.postgresql_table.user_table import User
-from video_web_src.backend.data.postgresql_table.video_table import Video
+from video_web_src.backend.data import objects, user_avatar
+from video_web_src.backend.data.tables.category import Category
+from video_web_src.backend.data.tables.channel import Channel
+from video_web_src.backend.data.tables.user import User
+from video_web_src.backend.data.tables.video import Video
 
 JSON = {"accept": "application/json"}
 
@@ -40,7 +40,7 @@ def _seed_channel_with_video(db: Session, owner_id: str, *, thumbnail_key=None) 
 
 @pytest.fixture
 def patch_presign(monkeypatch):
-    monkeypatch.setattr(minio_logic, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    monkeypatch.setattr(objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
 
 
 # ── 생성 ─────────────────────────────────────────────────
@@ -66,7 +66,7 @@ def test_create_channel_with_avatar_updates_user(auth_client, db_session, monkey
     # 채널 아바타는 별도 컬럼이 아니라 소유 유저의 avatar_url(단일 소스)에 저장된다.
     client, username = auth_client
     monkeypatch.setattr(
-        minio_logic, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
+        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
     )
     res = client.post(
         "/channel",
@@ -85,7 +85,7 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
     def boom(user_id, f):
         raise RuntimeError("MinIO down")
 
-    monkeypatch.setattr(minio_logic, "upload_user_avatar", boom)
+    monkeypatch.setattr(user_avatar, "upload_user_avatar", boom)
     # TestClient는 서버 예외를 그대로 재전파한다(실서버에선 500).
     with pytest.raises(RuntimeError):
         client.post(
@@ -100,7 +100,7 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
 
     # 재시도(아바타 없이)는 409가 아니라 201로 성공해야 한다.
     monkeypatch.setattr(
-        minio_logic, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
+        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
     )
     assert client.post("/channel").status_code == 201
 

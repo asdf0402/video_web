@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
-from ..mongodb_doc import WatchHistoryDocument
-from ..mongodb_init import get_database
+from .docs import WatchHistoryDocument
+from .database_init.mongodb import get_database
 
 log = logging.getLogger(__name__)
 

@@ -13,8 +13,8 @@ from ..model import (
 )
 from ..services import auth
 from ..services import video as video_service
-from ..data.postgresql_init import SessionDep
-from ..data import postgresql_logic as postgresql
+from ..data.database_init import SessionDep
+from ..data import video as video_data
 
 router = APIRouter()
 
@@ -44,7 +44,7 @@ async def get_video_playback(
     data = await video_service.get_playback_with_resume(session, video_id, current_user)
     # 조회수·시청기록은 응답 경로에서 분리해 background로 집계한다(ready 영상만).
     if data.get("status") == "ready":
-        background_tasks.add_task(postgresql.increment_view_count, video_id)  # 로그인 무관 집계
+        background_tasks.add_task(video_data.increment_view_count, video_id)  # 로그인 무관 집계
         if current_user is not None:
             background_tasks.add_task(video_service.record_watch_history, current_user.id, video_id)
     return data

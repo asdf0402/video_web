@@ -9,7 +9,7 @@ from ..model import ChannelCreateOut, ChannelDetailOut, SubscriptionOut
 from ..services import auth
 from ..services import channel as channel_service
 from ..services import upload as video_service
-from ..data.postgresql_init import SessionDep
+from ..data.database_init import SessionDep
 
 router = APIRouter()
 

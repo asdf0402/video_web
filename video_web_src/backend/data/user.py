@@ -1,9 +1,9 @@
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from ...model.user import UserSignup
-from ..postgresql_table.user_table import User
-from ..exceptions import UserAlreadyExists
+from ..model.user import UserSignup
+from .tables.user import User
+from .exceptions import UserAlreadyExists
 
 
 def create_user(session: Session, new: UserSignup, hashed_password: str, avatar_url: str | None = None):
