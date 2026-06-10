@@ -10,10 +10,8 @@ from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 from .web import router as web_router
 from pathlib import Path
-from .data.postgresql_init import create_db_and_tables
-from .data.mongodb_init import create_indexes
-from .data.minio_init import ensure_bucket
-from .data.exceptions import UserAlreadyExists
+from .data.database_init import create_db_and_tables, create_indexes, ensure_bucket
+from .data.exceptions import ChannelAlreadyExists, UserAlreadyExists
 from .services.upload import reap_stuck_processing_videos
 
 log = logging.getLogger(__name__)
@@ -52,6 +50,11 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 async def user_already_exists_handler(request: Request, exc: UserAlreadyExists):
     detail = FIELD_CONFLICT_MESSAGES.get(exc.field, "이미 존재하는 사용자입니다.")
     return JSONResponse(status_code=409, content={"detail": detail})
+
+
+@app.exception_handler(ChannelAlreadyExists)
+async def channel_already_exists_handler(request: Request, exc: ChannelAlreadyExists):
+    return JSONResponse(status_code=409, content={"detail": "이미 채널이 있습니다."})
 
 
 @app.exception_handler(RequestValidationError)

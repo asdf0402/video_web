@@ -2,8 +2,8 @@ from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
-from ..postgresql_table.channel_table import Channel
-from ..postgresql_table.subscription_table import Subscription
+from .tables.channel import Channel
+from .tables.subscription import Subscription
 
 
 def _subscribe_num(session: Session, channel_id: str) -> int:

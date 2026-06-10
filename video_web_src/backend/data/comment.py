@@ -1,8 +1,8 @@
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from ..mongodb_doc import CommentDocument
-from ..mongodb_init import get_database
+from .docs import CommentDocument
+from .database_init.mongodb import get_database
 
 
 async def add_comment(video_id: str, user_id: str, text: str) -> dict:

@@ -3,7 +3,14 @@ import logging
 from fastapi import HTTPException
 from sqlmodel import Session
 
-from ..data import minio_logic as minio, postgresql_logic as postgresql
+from ..data import (
+    channel as channel_data,
+    objects,
+    subscription as subscription_data,
+    user as user_data,
+    user_avatar,
+    video as video_data,
+)
 from ..model import ChannelCreateForm
 
 log = logging.getLogger(__name__)
@@ -20,25 +27,25 @@ def create_channel(session: Session, current_user, form: ChannelCreateForm) -> d
     재시도가 409로 막혀 사용자가 갇히는 문제가 있었다."""
     if form.avatar and form.avatar.filename:
         # 이미 채널이 있으면 어차피 아래에서 409이므로 불필요한 업로드를 피한다.
-        if postgresql.get_channel_by_owner_id(session, current_user.id):
+        if channel_data.get_channel_by_owner_id(session, current_user.id):
             raise HTTPException(status_code=409, detail="이미 채널이 있습니다.")
-        key = minio.upload_user_avatar(current_user.id, form.avatar)
-        owner = postgresql.get_user_by_id(session, current_user.id)
+        key = user_avatar.upload_user_avatar(current_user.id, form.avatar)
+        owner = user_data.get_user_by_id(session, current_user.id)
         if owner:
             owner.avatar_url = key
             session.add(owner)  # 커밋은 create_channel이 한 번만 수행한다.
-    channel = postgresql.create_channel(session, current_user.id)
+    channel = channel_data.create_channel(session, current_user.id)
     return {"id": channel.id, "name": current_user.name, "owner_id": channel.owner_id}
 
 
 def get_channel_data(session: Session, channel_id: str, page: int, current_user) -> dict:
     """채널 상세 + 동영상 페이지를 조합한 응답 데이터를 만든다. 없는 채널이면 404."""
-    channel = postgresql.get_channel_by_id(session, channel_id)
+    channel = channel_data.get_channel_by_id(session, channel_id)
     if not channel:
         raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
 
-    owner = postgresql.get_user_by_id(session, channel.owner_id)
-    videos, total = postgresql.get_channel_videos_page(session, channel.id, page)
+    owner = user_data.get_user_by_id(session, channel.owner_id)
+    videos, total = video_data.get_channel_videos_page(session, channel.id, page)
     return {
         "id": channel.id,
         "name": owner.name if owner else "",
@@ -46,17 +53,17 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "owner_id": channel.owner_id,
         "created_at": channel.created_at,
         "video_count": total,
-        "avatar_url": minio.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
+        "avatar_url": objects.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "subscribe_num": channel.subscribe_num,
         "is_owner": current_user is not None and channel.owner_id == current_user.id,
-        "is_subscribed": postgresql.is_subscribed(
+        "is_subscribed": subscription_data.is_subscribed(
             session, current_user.id if current_user else None, channel.id
         ),
         "videos": [
             {
                 "id": v.id,
                 "title": v.title,
-                "thumbnail_url": minio.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
+                "thumbnail_url": objects.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
                 "views": v.view_count,
                 "uploaded_at": v.uploaded_at,
                 "status": v.status,
@@ -71,13 +78,13 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
 def set_subscription(session: Session, channel_id: str, current_user, subscribed: bool) -> dict:
     """현재 유저의 채널 구독을 추가/취소한다. 없는 채널이면 404, 본인 채널이면 400.
     갱신된 구독 상태와 구독자 수를 반환한다."""
-    channel = postgresql.get_channel_by_id(session, channel_id)
+    channel = channel_data.get_channel_by_id(session, channel_id)
     if not channel:
         raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
     if channel.owner_id == current_user.id:
         raise HTTPException(status_code=400, detail="자신의 채널은 구독할 수 없습니다.")
     if subscribed:
-        count = postgresql.subscribe(session, current_user.id, channel_id)
+        count = subscription_data.subscribe(session, current_user.id, channel_id)
     else:
-        count = postgresql.unsubscribe(session, current_user.id, channel_id)
+        count = subscription_data.unsubscribe(session, current_user.id, channel_id)
     return {"subscribed": subscribed, "subscribe_num": count}

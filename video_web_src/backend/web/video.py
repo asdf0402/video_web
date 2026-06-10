@@ -3,20 +3,31 @@ from fastapi.responses import FileResponse, Response
 
 from .paths import FRONTEND_DIR
 from ..model import CommentCreateForm, WatchProgressForm
+from ..model import (
+    CommentListOut,
+    CommentOut,
+    FeedOut,
+    HistoryListOut,
+    LikeStateOut,
+    PlaybackOut,
+)
 from ..services import auth
 from ..services import video as video_service
-from ..data.postgresql_init import SessionDep
-from ..data import postgresql_logic as postgresql
+from ..data.database_init import SessionDep
+from ..data import video as video_data
 
 router = APIRouter()
 
 
-@router.get("/videos")
+@router.get("/videos", response_model=FeedOut)
 def get_videos(session: SessionDep, page: int = 1):
     return video_service.get_videos_feed(session, page)
 
 
-@router.get("/video/{video_id}")
+# Accept 헤더로 분기해 HTML(FileResponse) 또는 재생 JSON을 돌려준다. FastAPI는 Response
+# 인스턴스를 반환하면 response_model을 건너뛰므로, HTML 응답은 그대로 통과하고 JSON
+# 응답만 PlaybackOut으로 검증된다.
+@router.get("/video/{video_id}", response_model=PlaybackOut)
 async def get_video_playback(
     video_id: str,
     request: Request,
@@ -33,7 +44,7 @@ async def get_video_playback(
     data = await video_service.get_playback_with_resume(session, video_id, current_user)
     # 조회수·시청기록은 응답 경로에서 분리해 background로 집계한다(ready 영상만).
     if data.get("status") == "ready":
-        background_tasks.add_task(postgresql.increment_view_count, video_id)  # 로그인 무관 집계
+        background_tasks.add_task(video_data.increment_view_count, video_id)  # 로그인 무관 집계
         if current_user is not None:
             background_tasks.add_task(video_service.record_watch_history, current_user.id, video_id)
     return data
@@ -49,7 +60,7 @@ async def save_progress(
     return Response(status_code=204)
 
 
-@router.get("/history")
+@router.get("/history", response_model=HistoryListOut)
 async def get_history(
     session: SessionDep,
     current_user=Depends(auth.get_current_user),
@@ -57,7 +68,7 @@ async def get_history(
     return await video_service.get_watch_history(session, current_user.id)
 
 
-@router.get("/video/{video_id}/comments")
+@router.get("/video/{video_id}/comments", response_model=CommentListOut)
 async def get_comments(
     video_id: str,
     session: SessionDep,
@@ -66,7 +77,7 @@ async def get_comments(
     return await video_service.get_video_comments(session, video_id)
 
 
-@router.post("/video/{video_id}/comments", status_code=201)
+@router.post("/video/{video_id}/comments", status_code=201, response_model=CommentOut)
 async def add_comment(
     video_id: str,
     form: CommentCreateForm,
@@ -97,7 +108,7 @@ async def delete_video(
     return Response(status_code=204)
 
 
-@router.post("/video/{video_id}/like")
+@router.post("/video/{video_id}/like", response_model=LikeStateOut)
 def like_video(
     video_id: str,
     session: SessionDep,
@@ -106,7 +117,7 @@ def like_video(
     return video_service.set_video_like(session, video_id, current_user, True)
 
 
-@router.delete("/video/{video_id}/like")
+@router.delete("/video/{video_id}/like", response_model=LikeStateOut)
 def unlike_video(
     video_id: str,
     session: SessionDep,

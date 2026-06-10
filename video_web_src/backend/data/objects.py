@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from ..minio_init import BUCKET_NAME, get_minio_client
+from .database_init.minio import BUCKET_NAME, get_minio_client
 
 
 def get_presigned_url(object_key: str, expires_hours: int = 1) -> str:

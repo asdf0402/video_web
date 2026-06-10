@@ -1,6 +1,6 @@
 from sqlmodel import Session, select
 
-from ..postgresql_table.category_table import Category
+from .tables.category import Category
 
 
 def get_or_create_default_category(session: Session, name: str = "미분류") -> Category:

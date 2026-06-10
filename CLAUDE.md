@@ -47,7 +47,7 @@ Required environment variables (read at import time from `.env`, gitignored): `P
 
 ## Architecture
 
-The backend is layered by responsibility, and within each layer files are named by domain (`video`, `channel`, `auth`), so the same domain lines up across `web/`, `services/`, and `data/postgresql_logic/`.
+The backend is layered by responsibility, and within each layer files are named by domain (`video`, `channel`, `auth`), so the same domain lines up across `web/`, `services/`, and `data/`.
 
 ### Backend (`video_web_src/backend/`)
 
@@ -70,14 +70,18 @@ The backend is layered by responsibility, and within each layer files are named 
 - `upload.py` — `create_video_upload()` (fast path: stream raw to MinIO with a size cap, create `Video(status="processing")`), `process_video()` (background: ffmpeg transcode → variants/thumbnail → `status="ready"`), `reap_stuck_processing_videos()` (recover videos stuck in `processing` after a worker restart).
 - `transcode.py` — ffmpeg/ffprobe `subprocess` helpers: `probe()`, `target_resolutions()`, `transcode()`, `extract_thumbnail()`. Resolution ladder 1080/720/480/360, no upscaling.
 
-**`data/` — storage access, one init module + logic package per store**
-- PostgreSQL: `postgresql_init.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`); `postgresql_logic/` (`user`, `channel`, `category`, `video`, `subscription`, `video_like`, `refresh_token`; re-exported via `__init__.py` so callers use `postgresql.xxx()`); `postgresql_table/` holds SQLModel tables: `user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`, `refresh_token`.
-- MinIO: `minio_init.py` + `minio_logic/` (`objects`, `video`, `user_avatar`; re-exported). `get_presigned_url()` defaults to 1h expiry, video URLs 6h.
-- MongoDB: `mongodb_init.py` + `mongodb_logic/` (CRUD access: `video`, `watch_history`, `comment`; re-exported via `__init__.py` so callers use `mongodb.xxx()`) + `mongodb_doc/` (Pydantic document schemas mirroring `postgresql_table/`: `CommentDocument`, `WatchHistoryDocument` — schema/serialization only; CRUD stays in `mongodb_logic/`).
-- `exceptions.py` — `UserAlreadyExists` (raised by user creation, mapped to 409 in `main.py`).
+**`data/` — storage access, organized like `web/`/`services/`: one domain module per file**
+- `database_init/` — per-store client/engine setup: `postgresql.py` (engine, `get_session`/`SessionDep`, `create_db_and_tables`), `mongodb.py` (motor client, `get_database`, `create_indexes`), `minio.py` (lazy boto3 client, `BUCKET_NAME`, `ensure_bucket`). Common names are re-exported via `database_init/__init__.py`, so callers write `from ..data.database_init import SessionDep`.
+- Domain modules at `data/` root — each function touches a single store; the store is visible in the function name where domains span stores. PostgreSQL: `user.py`, `channel.py`, `category.py`, `subscription.py`, `video_like.py`, `refresh_token.py` (server-side refresh-token sessions: create/consume/delete/purge). MongoDB: `comment.py`, `watch_history.py`. MinIO: `objects.py` (shared presign/download/delete helpers; `get_presigned_url()` defaults to 1h expiry, video URLs 6h), `user_avatar.py`. `video.py` is the one multi-store module, with PostgreSQL/MongoDB/MinIO sections (`delete_video_rows` / `delete_video_documents` / `delete_video_objects`). Callers import domain modules with a `_data` alias mirroring the web→service convention: `from ..data import video as video_data` (the bare `objects`/`user_avatar` names are used as-is).
+- `tables/` — SQLModel tables (`user`, `channel`, `video`, `video_variant`, `category`, `playlist`, `playlist_video`, `subscription`, `video_like`, `recommend`, `refresh_token`), all re-exported via `tables/__init__.py` (which also registers SQLModel metadata).
+- `docs/` — Pydantic MongoDB document schemas mirroring `tables/` (`CommentDocument`, `WatchHistoryDocument`, …) — schema/serialization only; CRUD stays in the domain modules.
+- The data layer never raises `HTTPException` or orchestrates other stores — it raises domain exceptions from `data/exceptions.py` (e.g. `ChannelAlreadyExists`, `VideoDeletionError`) and HTTP mapping happens in `services/` or `main.py`. Cross-store cleanup (영상 삭제: MinIO→MongoDB→PostgreSQL) lives in `services/video.py:delete_video_owned`, while `data/video.py:delete_video_rows` only deletes PG rows.
+- `exceptions.py` — domain exceptions raised by the data layer (no HTTP coupling): `UserAlreadyExists`/`ChannelAlreadyExists` (mapped to 409 by handlers in `main.py`), `VideoDeletionError` (mapped to 500 by `services/video.py`).
 
-**`model/` — request models**
-- `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`), `history.py` (`WatchProgressForm`), `comment.py` (`CommentCreateForm` with blank/length validation). Re-exported from `model/__init__.py`.
+**`model/` — request & response models**
+- Request: `user.py` (`UserLogin`, `UserSignup` with password/blank validation), `upload.py` (`VideoUploadForm`), `channel.py` (`ChannelCreateForm`), `history.py` (`WatchProgressForm`), `comment.py` (`CommentCreateForm` with blank/length validation).
+- Response: `response.py` (`MeOut`, `FeedOut`/`VideoCardOut`, `PlaybackOut`/`QualityOut`, `ChannelDetailOut`/`ChannelVideoOut`, `ChannelCreateOut`, `SubscriptionOut`, `LikeStateOut`, `CommentOut`/`CommentListOut`, `HistoryItemOut`/`HistoryListOut`) — wired to routes via `response_model=` for OpenAPI typing and contract fixing. Services still return plain dicts; FastAPI serializes/validates them. The two dual HTML/JSON routes (`GET /video/{id}`, `GET /channel/{id}`) set `response_model` for the JSON branch — returning a `Response` (e.g. `FileResponse`) bypasses it so the HTML branch is unaffected.
+- All re-exported from `model/__init__.py`.
 
 **Shared utilities**
 - `limiter.py` — slowapi `Limiter` + rate-limit constants (`LOGIN_RATE_LIMIT`, `SIGNIN_RATE_LIMIT`, `REFRESH_RATE_LIMIT`).

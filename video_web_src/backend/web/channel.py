@@ -5,15 +5,16 @@ from fastapi.responses import FileResponse
 
 from .paths import FRONTEND_DIR
 from ..model import VideoUploadForm, ChannelCreateForm
+from ..model import ChannelCreateOut, ChannelDetailOut, SubscriptionOut
 from ..services import auth
 from ..services import channel as channel_service
 from ..services import upload as video_service
-from ..data.postgresql_init import SessionDep
+from ..data.database_init import SessionDep
 
 router = APIRouter()
 
 
-@router.post("/channel", status_code=201)
+@router.post("/channel", status_code=201, response_model=ChannelCreateOut)
 def create_channel(
     form: Annotated[ChannelCreateForm, Depends()],
     session: SessionDep,
@@ -22,7 +23,9 @@ def create_channel(
     return channel_service.create_channel(session, current_user, form)
 
 
-@router.get("/channel/{channel_id}")
+# Accept 헤더로 분기(JSON 데이터 / channel.html). Response 인스턴스(FileResponse)는
+# response_model 검증을 건너뛰므로 HTML은 그대로 통과하고 JSON만 ChannelDetailOut으로 검증된다.
+@router.get("/channel/{channel_id}", response_model=ChannelDetailOut)
 def get_channel(
     channel_id: str,
     request: Request,
@@ -38,7 +41,7 @@ def get_channel(
     return FileResponse(FRONTEND_DIR / "channel.html")
 
 
-@router.post("/channel/{channel_id}/subscribe")
+@router.post("/channel/{channel_id}/subscribe", response_model=SubscriptionOut)
 def subscribe_channel(
     channel_id: str,
     session: SessionDep,
@@ -47,7 +50,7 @@ def subscribe_channel(
     return channel_service.set_subscription(session, channel_id, current_user, True)
 
 
-@router.delete("/channel/{channel_id}/subscribe")
+@router.delete("/channel/{channel_id}/subscribe", response_model=SubscriptionOut)
 def unsubscribe_channel(
     channel_id: str,
     session: SessionDep,

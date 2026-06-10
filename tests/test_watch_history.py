@@ -1,4 +1,4 @@
-"""mongodb_logic/watch_history.py 단위 테스트 — 실제 Mongo 없이 가짜 컬렉션으로 검증.
+"""data/watch_history.py 단위 테스트 — 실제 Mongo 없이 가짜 컬렉션으로 검증.
 
 이 모듈의 함수는 async지만 프로젝트에 pytest-asyncio가 없으므로 asyncio.run으로 구동하고,
 watch_history.get_database를 가짜 DB로 monkeypatch한다. 시청기록 문서 형태/기본값이
@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from video_web_src.backend.data.mongodb_logic import watch_history
+from video_web_src.backend.data import watch_history
 
 
 class _FakeCursor:

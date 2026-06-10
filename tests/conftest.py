@@ -1,8 +1,8 @@
 import os
 from contextlib import asynccontextmanager
 
-# Must be set before app modules are imported — postgresql_init/mongodb_init/
-# minio_init/auth all raise at module level when their env vars are missing.
+# Must be set before app modules are imported — database_init(postgresql/mongodb/
+# minio)/auth all raise at module level when their env vars are missing.
 # setdefault keeps a real environment/.env winning if present, while letting the
 # suite run hermetically without one. All clients/engines build lazily, so these
 # dummy values never open a connection.
@@ -19,7 +19,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 from video_web_src.backend.main import app
-from video_web_src.backend.data.postgresql_init import get_session
+from video_web_src.backend.data.database_init import get_session
 from video_web_src.backend.limiter import limiter
 
 # slowapi 한도는 IP(여기선 testclient 하나)당 누적되어 테스트 간에 새어 나간다.

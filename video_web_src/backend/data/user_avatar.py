@@ -2,7 +2,7 @@ from pathlib import Path
 
 from fastapi import UploadFile
 
-from ..minio_init import BUCKET_NAME, get_minio_client
+from .database_init.minio import BUCKET_NAME, get_minio_client
 
 
 def upload_user_avatar(user_id: str, upload_file: UploadFile) -> str:

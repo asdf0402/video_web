@@ -1,2 +1,2 @@
-from . import postgresql_init
-from .postgresql_table import user_table
+from . import database_init
+from . import tables

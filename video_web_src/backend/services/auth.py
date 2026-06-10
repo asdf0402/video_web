@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import BackgroundTasks, Cookie, HTTPException, Response, status
 from jose import JWTError, jwt
 from sqlmodel import Session
-from ..data import postgresql_logic as postgresql
-from ..data.postgresql_init import SessionDep
+from ..data import refresh_token as refresh_token_data, user as user_data
+from ..data.database_init import SessionDep
 from ..model.user import UserSignup
 from . import avatar, security
 
@@ -50,7 +50,7 @@ def get_current_user(session: SessionDep, token: str = Cookie(None, alias="acces
     payload = decode_token(token)
     if payload.get("type") != "access":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
-    user = postgresql.get_user_by_id(session, payload["sub"])
+    user = user_data.get_user_by_id(session, payload["sub"])
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 토큰입니다.")
     return user
@@ -63,7 +63,7 @@ def get_current_user_optional(session: SessionDep, token: str = Cookie(None, ali
         payload = decode_token(token)
         if payload.get("type") != "access":
             return None
-        return postgresql.get_user_by_id(session, payload["sub"])
+        return user_data.get_user_by_id(session, payload["sub"])
     except HTTPException:
         return None
 
@@ -95,7 +95,7 @@ def _issue_session(session: Session, user_id: str, response: Response) -> None:
     """새 refresh 세션 행을 만들고 access/refresh 쿠키를 함께 발급한다."""
     jti = str(uuid.uuid4())
     expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    postgresql.create_refresh_session(session, jti, user_id, expires_at)
+    refresh_token_data.create_refresh_session(session, jti, user_id, expires_at)
     _set_session_cookies(response, user_id, jti)
 
 
@@ -111,11 +111,11 @@ def refresh_access_token(session: Session, refresh_token: str | None, response: 
     # 로그아웃으로 폐기된 토큰이므로 거부한다 — JWT는 stateless라 이 단계가 없으면
     # 회전 이전 토큰이 만료까지 계속 유효해 "회전"이 무의미해진다.
     jti = payload.get("jti")
-    if not jti or not postgresql.consume_refresh_session(session, jti):
+    if not jti or not refresh_token_data.consume_refresh_session(session, jti):
         raise HTTPException(status_code=401, detail="이미 사용되었거나 폐기된 토큰입니다.")
 
     # 탈퇴(삭제)된 계정의 토큰으로는 갱신할 수 없다. 세션 행은 위에서 이미 소비됐다.
-    user = postgresql.get_user_by_id(session, payload["sub"])
+    user = user_data.get_user_by_id(session, payload["sub"])
     if user is None:
         raise HTTPException(status_code=401, detail="유효하지 않은 토큰입니다.")
 
@@ -139,7 +139,7 @@ def logout(session: Session, access_token: str | None, response: Response) -> di
             )
             sid = payload.get("sid")
             if payload.get("type") == "access" and sid:
-                postgresql.delete_refresh_session(session, sid)
+                refresh_token_data.delete_refresh_session(session, sid)
         except JWTError:
             pass  # 깨진 토큰이어도 로그아웃(쿠키 삭제)은 항상 성공해야 한다.
     response.delete_cookie("access_token")
@@ -147,21 +147,22 @@ def logout(session: Session, access_token: str | None, response: Response) -> di
     return {"message": "로그아웃 성공"}
 
 
-def login(session: Session, user_data, response: Response) -> dict:
-    user = postgresql.get_user_by_id(session, user_data.username)
+def login(session: Session, form, response: Response) -> dict:
+    # form 매개변수가 user_data 모듈 별칭을 가리지 않도록 이름을 분리해 둔다.
+    user = user_data.get_user_by_id(session, form.username)
     # 아이디가 없어도, 비밀번호가 틀려도 같은 메시지를 줘야 한다.
     # "아이디가 없습니다"라고 하면 공격자가 계정 존재 여부를 알 수 있다.
-    if not user or not security.verify_password(user_data.password, user.password):
+    if not user or not security.verify_password(form.password, user.password):
         raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.")
 
     # 만료로 더는 쓸 수 없는 세션 행을 기회적으로 정리한다(별도 배치 잡 없이 유지).
-    postgresql.purge_expired_refresh_sessions(session, user.id, datetime.now(timezone.utc))
+    refresh_token_data.purge_expired_refresh_sessions(session, user.id, datetime.now(timezone.utc))
     _issue_session(session, user.id, response)
 
     return {"message": "로그인 성공", "username": user.id}
 
 
 def register_user(session: Session, new: UserSignup, background_tasks: BackgroundTasks) -> dict:
-    result = postgresql.create_user(session, new, security.hash_password(new.password))
+    result = user_data.create_user(session, new, security.hash_password(new.password))
     background_tasks.add_task(avatar.upload_avatar_bg, new.username, new.name)
     return result

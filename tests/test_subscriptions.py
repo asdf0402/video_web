@@ -2,10 +2,10 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import Update, text
 
-from video_web_src.backend.data.postgresql_table.channel_table import Channel
-from video_web_src.backend.data.postgresql_table.subscription_table import Subscription
-from video_web_src.backend.data.postgresql_table.user_table import User
-from video_web_src.backend.data.postgresql_logic.subscription import unsubscribe
+from video_web_src.backend.data.tables.channel import Channel
+from video_web_src.backend.data.tables.subscription import Subscription
+from video_web_src.backend.data.tables.user import User
+from video_web_src.backend.data.subscription import unsubscribe
 
 from .test_channels import JSON, _seed_channel_with_video, patch_presign  # noqa: F401
 

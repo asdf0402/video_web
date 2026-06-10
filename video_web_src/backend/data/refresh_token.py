@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import delete
 from sqlmodel import Session
 
-from ..postgresql_table.refresh_token_table import RefreshToken
+from .tables.refresh_token import RefreshToken
 
 
 def create_refresh_session(session: Session, jti: str, user_id: str, expires_at: datetime) -> None:
