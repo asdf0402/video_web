@@ -13,7 +13,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `POST` | `/login` | — | JSON | `200` | 로그인 — 토큰 쿠키 발급 (10회/분) |
 | `POST` | `/sign-in` | — | JSON | `200` | 회원 가입 (5회/분) |
 | `POST` | `/refresh` | 쿠키 | — | `200` | access/refresh 토큰 회전 (30회/분) |
-| `POST` | `/logout` | — | — | `200` | 토큰 쿠키 삭제 |
+| `POST` | `/logout` | — | — | `200` | 토큰 쿠키 삭제 + 서버측 refresh 세션 폐기 |
 | `GET` | `/me` | 필수 | — | `200` | 내 정보 (이메일·이름·아바타·채널ID) |
 
 ### 채널 (Channel)
@@ -49,7 +49,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 - 인증은 **HttpOnly 쿠키**로 처리합니다. `Authorization` 헤더가 아닌 쿠키를 사용합니다.
   - `access_token` — 접근 토큰 (JWT, HS256). 만료 30분.
-  - `refresh_token` — 갱신 토큰 (JWT, HS256). 만료 7일. `Path=/refresh`로 제한되어 `/refresh` 요청에만 전송됩니다.
+  - `refresh_token` — 갱신 토큰 (JWT, HS256). 만료 7일. `Path=/refresh`로 제한되어 `/refresh` 요청에만 전송됩니다. 발급 시 토큰의 `jti`가 서버(PostgreSQL `refreshtoken` 테이블)에 세션으로 저장되며, 회전/로그아웃 시 폐기됩니다 — 폐기된 토큰은 만료 전이라도 갱신에 쓸 수 없습니다.
 - 쿠키 속성: `HttpOnly`, `SameSite=Lax`, `Secure`(운영 환경 `ENV=production`에서만).
 - 로그인/갱신 시 서버가 `Set-Cookie`로 토큰을 발급하므로 클라이언트는 토큰을 직접 다루지 않습니다.
 - 브라우저 `fetch` 사용 시 `credentials: "include"`가 필요합니다.
@@ -163,6 +163,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 ### POST /refresh
 
 `refresh_token` 쿠키로 새 `access_token`/`refresh_token`을 발급합니다(토큰 회전).
+이전 refresh 토큰의 서버측 세션은 원자적으로 소비되어, **회전 이후 같은 토큰을 다시 쓰면 만료 전이라도 `401`** 입니다.
 
 **요청** — 본문 없음. `refresh_token` 쿠키 필요 (`Path=/refresh`).
 
@@ -173,14 +174,14 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 ```
 
 **에러**
-- `401` — `"Refresh Token이 없습니다."` / `"올바른 토큰 타입이 아닙니다."` / `"유효하지 않은 토큰입니다."`
+- `401` — `"Refresh Token이 없습니다."` / `"올바른 토큰 타입이 아닙니다."` / `"이미 사용되었거나 폐기된 토큰입니다."` / `"유효하지 않은 토큰입니다."`
 - `429` — rate limit (30회/분)
 
 ---
 
 ### POST /logout
 
-`access_token` / `refresh_token` 쿠키를 삭제합니다.
+`access_token` / `refresh_token` 쿠키를 삭제하고, access 토큰의 `sid`로 해당 refresh 세션을 서버에서도 폐기합니다(best-effort — access 쿠키가 이미 만료됐으면 쿠키 삭제만 수행).
 
 **요청** — 본문 없음.
 
