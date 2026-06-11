@@ -10,7 +10,14 @@ from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 from .web import router as web_router
 from pathlib import Path
-from .data.database_init import create_db_and_tables, create_indexes, ensure_bucket
+from sqlmodel import Session
+from .data.database_init import (
+    create_db_and_tables,
+    create_indexes,
+    ensure_bucket,
+    postgresql_engine,
+)
+from .data import category as category_data
 from .data.exceptions import ChannelAlreadyExists, UserAlreadyExists
 from .services.upload import reap_stuck_processing_videos
 
@@ -34,6 +41,11 @@ FIELD_LABELS = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
+    # 추천 시스템용 기본 카테고리를 멱등하게 시드한다(이미 있으면 건너뜀).
+    with Session(postgresql_engine) as session:
+        added = category_data.seed_categories(session)
+        if added:
+            log.info("기본 카테고리 %d개를 시드했습니다.", added)
     await create_indexes()
     ensure_bucket()
     # 워커 재시작으로 멈춘 처리중 영상을 회수한다(BackgroundTasks는 재시작을 넘기지 못함).
