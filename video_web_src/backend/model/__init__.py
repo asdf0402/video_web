@@ -1,4 +1,4 @@
-from .user import UserLogin, UserSignup
+from .user import AccountDeleteForm, EmailChangeForm, PasswordChangeForm, UserLogin, UserSignup
 from .upload import VideoUploadForm
 from .channel import ChannelCreateForm
 from .history import WatchProgressForm
@@ -9,11 +9,13 @@ from .response import (
     ChannelVideoOut,
     CommentListOut,
     CommentOut,
+    EmailChangeOut,
     FeedOut,
     HistoryItemOut,
     HistoryListOut,
     LikeStateOut,
     MeOut,
+    MessageOut,
     PlaybackOut,
     QualityOut,
     SubscriptionOut,

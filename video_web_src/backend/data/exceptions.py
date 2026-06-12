@@ -26,3 +26,11 @@ class VideoDeletionError(Exception):
     def __init__(self, store: str):
         self.store = store
         super().__init__(f"{store} cleanup failed during video deletion")
+
+
+class AccountDeletionError(Exception):
+    """계정 탈퇴 중 한 저장소 정리가 실패했을 때 발생(VideoDeletionError와 같은 계약)."""
+
+    def __init__(self, store: str):
+        self.store = store
+        super().__init__(f"{store} cleanup failed during account deletion")

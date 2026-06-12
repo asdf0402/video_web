@@ -8,3 +8,8 @@ limiter = Limiter(key_func=get_remote_address)
 LOGIN_RATE_LIMIT = "10/minute"
 SIGNIN_RATE_LIMIT = "5/minute"    # bcrypt 해싱 + 아바타 렌더링을 유발하므로 더 엄격하게.
 REFRESH_RATE_LIMIT = "30/minute"
+# 계정 변경류는 bcrypt 검증을 유발하고(현재 비밀번호 무차별 대입 표적), 탈퇴는 저장소
+# 전반의 삭제 작업을 일으키므로 보수적으로 제한한다.
+PASSWORD_CHANGE_RATE_LIMIT = "5/minute"
+EMAIL_CHANGE_RATE_LIMIT = "5/minute"
+ACCOUNT_DELETE_RATE_LIMIT = "3/minute"

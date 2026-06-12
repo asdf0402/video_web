@@ -1,3 +1,11 @@
+// 설정 페이지(vw_settings)의 재생 설정 — 기본 화질·재생 속도를 여기서 소비한다.
+let vwSettings = {};
+try {
+    vwSettings = JSON.parse(localStorage.getItem('vw_settings') || '{}');
+} catch {
+    vwSettings = {};
+}
+
 const video = document.getElementById('player-video');
 const screen = document.querySelector('.screen');
 const btnPlay = document.getElementById('btn-play');
@@ -30,8 +38,18 @@ function updateProgress() {
     timeCurrent.textContent = formatTime(video.currentTime);
 }
 
+// 저장된 재생 속도("1.25×" 형식). load()가 playbackRate를 리셋할 수 있어
+// loadedmetadata마다 다시 적용한다 — 화질 전환·URL 갱신도 함께 커버된다.
+const preferredRate = parseFloat(vwSettings.speed);
+if (Number.isFinite(preferredRate) && preferredRate > 0) {
+    video.defaultPlaybackRate = preferredRate;
+}
+
 video.addEventListener('loadedmetadata', () => {
     timeTotal.textContent = formatTime(video.duration);
+    if (Number.isFinite(preferredRate) && preferredRate > 0) {
+        video.playbackRate = preferredRate;
+    }
 });
 
 video.addEventListener('timeupdate', updateProgress);
@@ -47,6 +65,7 @@ video.addEventListener('pause', () => {
 });
 
 video.addEventListener('ended', () => {
+    // vw_settings.autoplay(다음 영상 자동 재생): 다음 영상 개념이 아직 없어 미적용.
     btnPlay.innerHTML = iconPlay;
     screen.classList.add('paused');
 });
@@ -241,6 +260,16 @@ function showError(message) {
     document.querySelector('.video-title').textContent = message;
 }
 
+// 저장된 기본 화질("1080p" 형식)에 맞는 화질을 고른다. "자동"이나 형식이 다른 값
+// (예: 과거에 저장된 "4K (2160p)")은 null을 돌려줘 기존 기본 동작을 유지한다.
+// 매칭은 선호 이하 중 최고 화질, 그것도 없으면 가장 낮은 화질.
+function pickPreferredQuality(qualities) {
+    const match = /^(\d{3,4})p$/.exec(String(vwSettings.quality || '').trim());
+    if (!match || !qualities.length) return null;
+    const pref = Number(match[1]);
+    return qualities.find((q) => q.resolution <= pref) || qualities[qualities.length - 1];
+}
+
 async function loadVideo() {
     const id = decodeURIComponent(location.pathname.split('/')[2] ?? '');
     if (!id) {
@@ -258,8 +287,10 @@ async function loadVideo() {
         populateMeta(data);
 
         const qualities = data.qualities || [];
-        const initial = qualities[0];
-        const startUrl = data.default_url || (initial && initial.url);
+        // 설정의 기본 화질이 있으면 그 화질로 시작하고, 없으면(자동) 기존 기본 동작.
+        const preferred = pickPreferredQuality(qualities);
+        const initial = preferred || qualities[0];
+        const startUrl = preferred ? preferred.url : (data.default_url || (initial && initial.url));
         if (!startUrl) {
             showError('재생할 수 있는 영상이 없습니다.');
             return;

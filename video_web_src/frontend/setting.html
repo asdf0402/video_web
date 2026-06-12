@@ -25,7 +25,7 @@
         <!-- 프로필 -->
         <div class="profile-card">
             <div class="profile-avatar">
-                나
+                <span class="profile-avatar-initial">나</span>
                 <div class="avatar-edit-btn">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -82,7 +82,7 @@
                 </div>
                 <div class="acc-label-wrap">
                     <div class="acc-label">개인정보 및 보안</div>
-                    <div class="acc-sub">시청 기록, 공개 설정, 데이터</div>
+                    <div class="acc-sub">공개 설정, 데이터</div>
                 </div>
             </button>
             <button class="section-nav-item" data-target="about">
@@ -118,7 +118,7 @@
                     <div class="acc-inner">
                         <div class="row" data-modal="email">
                             <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 7l10 7 10-7"/></svg></div>
-                            <div class="row-body"><div class="row-label">이메일 주소</div><div class="row-sub">user@example.com</div></div>
+                            <div class="row-body"><div class="row-label">이메일 주소</div><div class="row-sub" id="email-row-sub">-</div></div>
                             <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
                         </div>
                         <div class="row" data-modal="password">
@@ -225,17 +225,12 @@
                     </div>
                     <div class="acc-label-wrap">
                         <div class="acc-label">개인정보 및 보안</div>
-                        <div class="acc-sub">시청 기록, 공개 설정, 데이터</div>
+                        <div class="acc-sub">공개 설정, 데이터</div>
                     </div>
                     <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
                 </button>
                 <div class="acc-body">
                     <div class="acc-inner">
-                        <div class="row" data-modal="history">
-                            <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>
-                            <div class="row-body"><div class="row-label">시청 기록</div><div class="row-sub">기록 관리 및 삭제</div></div>
-                            <div class="row-right"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
-                        </div>
                         <div class="row no-hover">
                             <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg></div>
                             <div class="row-body"><div class="row-label">프로필 공개</div></div>
