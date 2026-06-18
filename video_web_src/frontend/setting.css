@@ -374,3 +374,49 @@ header {
     .modal-overlay.open .modal-sheet { transform: translateY(0); }
     .modal-handle { display: none; }
 }
+
+/* ── 추천 카테고리 가중치 ────────────────────────────────── */
+.weights-help {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+    line-height: 1.5;
+}
+.weights-panel { display: flex; flex-direction: column; gap: 10px; }
+.weight-row {
+    display: grid;
+    grid-template-columns: 92px 1fr 24px;
+    align-items: center;
+    gap: 12px;
+}
+.weight-label {
+    font-size: 13px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.weight-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.weight-value {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-align: right;
+}
+.weights-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+.weights-save-btn {
+    padding: 8px 18px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.weights-status { font-size: 12px; color: var(--text-secondary); }

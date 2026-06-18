@@ -99,6 +99,15 @@ CSS/JS assets are served at `/static/<file>` by FastAPI; all HTML `<link>` and `
 
 **Frontend conventions**: All dynamic HTML uses `esc()` to prevent XSS — do not use raw `${...}` interpolation inside `innerHTML`. Event handling uses data attributes + JS event listeners (no inline `onclick`/`onchange`) to allow a future CSP.
 
+### Recommendation (YouTube-style two-stage: retrieval + ranking)
+
+A two-stage recommender (2019 Two-Tower retrieval + 2016 ranking DNN) personalizes the home feed, re-ranked by per-user category weights.
+
+- **`recommender/` (shared core, torch-based)** — `config.py` is the single source for `DEFAULT_CATEGORIES` (= the canonical 15-dim weight-vector order; `data/category.py` imports it) plus feature dims/hyperparameters. `models.py` (`ItemTower`/`UserTower`/`TwoTower`/`RankingDNN`), `features.py` (feature builders; torch imported lazily in `to_tensor` so the pure builders work without torch), `freq.py` (`StreamingFrequencyEstimator` for logQ correction), `serving.py` (`get_recommender()` lazy singleton — loads exported artifacts and `load_state_dict`; on missing artifacts/torch or a `category_order` mismatch returns `_NullRecommender`). The web app stays functional without torch (feed falls back to recency).
+- **Category weights** — stored as a 15-int (0–10) JSON vector on `RecommendProfile` (the old `CategoryWeight` join table was removed). `services/recommend.py` validates/serves weights and provides `softmax_category_multipliers(weights, T)` (T=`RECOMMEND_TEMPERATURE` env, default 3.0). Final score = `dnn_video_score × softmax(weights/T)[video category index]`.
+- **Feed** — `GET /videos` now takes `get_current_user_optional`; `services/video.py:get_videos_feed` routes logged-in + model-available requests to `_get_personalized_feed` (candidate pool → `recommender.rank` → category multiplier → re-rank), else the cached global recency feed (`_get_recency_feed`). API: `GET`/`PUT /me/category-weights` (`web/recommend.py`); UI: "추천" sliders section in `setting.html`/`setting.js`.
+- **`ml/` (standalone PyTorch training)** — `data_extraction.py`, `train_two_tower.py`, `train_ranking.py`, `export.py` import the shared `recommender/` core so training and serving share model/feature/category definitions. Run from repo root; exports `meta.json` + state_dicts + item embeddings to `RECOMMENDER_ARTIFACT_DIR` (default `ml/artifacts/`, gitignored). `torch` is in `requirements.txt` for serving. See `ml/README.md`.
+
 ## Notes
 
 - The `.video_web/` directory is the Python virtual environment (not application code).

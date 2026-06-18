@@ -20,8 +20,13 @@ router = APIRouter()
 
 
 @router.get("/videos", response_model=FeedOut)
-def get_videos(session: SessionDep, page: int = 1):
-    return video_service.get_videos_feed(session, page)
+def get_videos(
+    session: SessionDep,
+    page: int = 1,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    # 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순 글로벌 피드(서비스가 분기).
+    return video_service.get_videos_feed(session, page, current_user)
 
 
 # Accept 헤더로 분기해 HTML(FileResponse) 또는 재생 JSON을 돌려준다. FastAPI는 Response

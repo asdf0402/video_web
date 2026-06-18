@@ -1,0 +1,92 @@
+"""recommend 서비스 — 카테고리 가중치 검증/조회/갱신 + 재랭킹용 softmax 헬퍼 + user 피처 조립.
+
+웹 계층은 가중치 입력 검증과 페이로드 구성을 여기서 처리한다(데이터 계층은 클린 입력 가정).
+"""
+
+import math
+import os
+
+from fastapi import HTTPException
+from sqlmodel import Session
+
+from ..data import category as category_data
+from ..data import recommend as recommend_data
+from ..recommender import config as rec_config
+from ..recommender import features
+
+# 카테고리 재랭킹 softmax 온도(T). 기본 3.0, env로 조정 가능(재학습 불필요).
+RECOMMEND_TEMPERATURE = float(os.getenv("RECOMMEND_TEMPERATURE", str(rec_config.DEFAULT_RERANK_TEMPERATURE)))
+
+
+def softmax_category_multipliers(weights: list[int], T: float = RECOMMEND_TEMPERATURE) -> list[float]:
+    """softmax(weights / T) — 15개 카테고리에 대한 점수 곱셈자(합=1). 수치 안정화(최댓값 차감).
+
+    랭킹 점수 v에 대해 final = v * multiplier[영상 카테고리 인덱스] 로 재랭킹에 쓰인다.
+    """
+    scaled = [w / T for w in weights]
+    m = max(scaled)
+    exps = [math.exp(s - m) for s in scaled]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+
+def _validate_weights(weights: list[int]) -> None:
+    if not isinstance(weights, list) or len(weights) != rec_config.ACTIVE_CATEGORY_COUNT:
+        raise HTTPException(
+            status_code=422,
+            detail=f"카테고리 가중치는 정확히 {rec_config.ACTIVE_CATEGORY_COUNT}개여야 합니다.",
+        )
+    for w in weights:
+        if not isinstance(w, int) or isinstance(w, bool) or not (rec_config.WEIGHT_MIN <= w <= rec_config.WEIGHT_MAX):
+            raise HTTPException(
+                status_code=422,
+                detail=f"가중치는 {rec_config.WEIGHT_MIN}~{rec_config.WEIGHT_MAX} 정수여야 합니다.",
+            )
+
+
+def get_user_weights(session: Session, user_id: str) -> list[int]:
+    return recommend_data.get_or_create_active_profile(session, user_id).weights
+
+
+def update_user_weights(session: Session, user_id: str, weights: list[int]) -> list[int]:
+    _validate_weights(weights)
+    return recommend_data.set_weights(session, user_id, weights).weights
+
+
+def _weights_payload(weights: list[int]) -> dict:
+    return {
+        "weights": weights,
+        "categories": [
+            {"category_index": i, "category_name": name, "weight": weights[i]}
+            for i, name in enumerate(rec_config.DEFAULT_CATEGORIES)
+        ],
+        "temperature": RECOMMEND_TEMPERATURE,
+    }
+
+
+def get_weights_payload(session: Session, current_user) -> dict:
+    """현재 가중치 페이로드. 비로그인은 균등 기본값(UI 렌더용)으로 내려준다."""
+    if current_user is None:
+        weights = [rec_config.WEIGHT_DEFAULT] * rec_config.ACTIVE_CATEGORY_COUNT
+    else:
+        weights = get_user_weights(session, current_user.id)
+    return _weights_payload(weights)
+
+
+def update_weights_payload(session: Session, user_id: str, weights: list[int]) -> dict:
+    return _weights_payload(update_user_weights(session, user_id, weights))
+
+
+def build_user_base_feats(session: Session, user_id: str) -> list[float]:
+    """추천 user tower/랭킹 DNN용 기본 피처(좋아요 카테고리 히스토그램 기반)를 조립한다.
+
+    PostgreSQL의 VideoLike만으로 계산 — 학습/서빙이 동일한 정의를 쓴다.
+    """
+    counts_by_id = recommend_data.get_like_category_counts(session, user_id)
+    cat_idx = category_data.category_index_by_id(session)
+    hist = [0] * rec_config.ACTIVE_CATEGORY_COUNT
+    for cid, count in counts_by_id.items():
+        idx = cat_idx.get(cid)
+        if idx is not None:
+            hist[idx] += count
+    return features.user_base_feature_vector(hist)

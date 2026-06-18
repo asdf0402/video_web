@@ -134,3 +134,82 @@ function handleLogout() {
 function handleDeleteAccount() {
     if (confirm('정말로 계정을 탈퇴하시겠습니까?\n이 작업은 되돌릴 수 없습니다.')) alert('탈퇴 처리 중... (준비 중)');
 }
+
+// ── 추천 카테고리 가중치 ──────────────────────────────────────
+// 서버에 저장되는 0~10 가중치(localStorage 아님). 비로그인은 균등 기본값이 보이고,
+// 저장(PUT)에는 로그인이 필요하다(401이면 안내). 슬라이더는 DOM API로 생성하고
+// 카테고리명은 textContent로만 넣어 XSS를 피한다(인라인 onclick 없이 addEventListener).
+const weightsPanel = document.getElementById('recommend-weights');
+const saveWeightsBtn = document.getElementById('save-weights');
+const weightsStatus = document.getElementById('weights-status');
+let weightSliders = [];
+
+function setWeightsStatus(msg) {
+    if (weightsStatus) weightsStatus.textContent = msg;
+}
+
+function renderWeightSliders(categories) {
+    weightsPanel.textContent = '';
+    weightSliders = [];
+    categories.forEach(cat => {
+        const row = document.createElement('div');
+        row.className = 'weight-row';
+
+        const label = document.createElement('span');
+        label.className = 'weight-label';
+        label.textContent = cat.category_name;  // textContent라 XSS 안전
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '10';
+        slider.step = '1';
+        slider.value = String(cat.weight);
+        slider.className = 'weight-slider';
+        slider.dataset.index = String(cat.category_index);
+
+        const val = document.createElement('span');
+        val.className = 'weight-value';
+        val.textContent = String(cat.weight);
+        slider.addEventListener('input', () => { val.textContent = slider.value; });
+
+        row.append(label, slider, val);
+        weightsPanel.appendChild(row);
+        weightSliders.push(slider);
+    });
+}
+
+async function loadCategoryWeights() {
+    if (!weightsPanel) return;
+    try {
+        const res = await fetch('/me/category-weights', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('load failed');
+        const data = await res.json();
+        renderWeightSliders(data.categories);
+    } catch {
+        weightsPanel.textContent = '가중치를 불러오지 못했습니다.';
+    }
+}
+
+async function saveCategoryWeights() {
+    if (!weightSliders.length) return;
+    // category_index 순서로 정렬해 정규 순서 벡터를 만든다.
+    const ordered = [...weightSliders].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
+    const weights = ordered.map(s => parseInt(s.value, 10));
+    setWeightsStatus('저장 중…');
+    try {
+        const res = await fetch('/me/category-weights', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ weights }),
+        });
+        if (res.status === 401) { setWeightsStatus('로그인이 필요합니다.'); return; }
+        if (!res.ok) throw new Error('save failed');
+        setWeightsStatus('저장되었습니다.');
+    } catch {
+        setWeightsStatus('저장에 실패했습니다.');
+    }
+}
+
+saveWeightsBtn?.addEventListener('click', saveCategoryWeights);
+loadCategoryWeights();

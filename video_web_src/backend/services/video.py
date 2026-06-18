@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from ..cache import TTLCache
 from ..data import (
+    category as category_data,
     channel as channel_data,
     comment as comment_data,
     objects,
@@ -15,8 +16,15 @@ from ..data import (
     watch_history as watch_history_data,
 )
 from ..data.exceptions import VideoDeletionError
+from ..recommender import config as rec_config
+from ..recommender.serving import get_recommender
+from . import recommend as recommend_service
 
 log = logging.getLogger(__name__)
+
+FEED_PAGE_SIZE = 12
+# 후보 카테고리 매핑에 없을 때의 기본 인덱스('미분류').
+_UNCLASSIFIED_INDEX = rec_config.DEFAULT_CATEGORIES.index(rec_config.DEFAULT_CATEGORY)
 
 # 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
 # 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
@@ -24,36 +32,105 @@ log = logging.getLogger(__name__)
 _feed_cache = TTLCache(ttl_seconds=30)
 
 
-def get_videos_feed(session: Session, page: int = 1) -> dict:
-    """홈 글로벌 피드 한 페이지를 직렬화 가능한 dict로 반환한다. 누가 보든 동일한
-    피드이므로 page 키로 모든 유저가 공유하는 캐시에 담는다(read-through)."""
+def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -> list[dict]:
+    """영상 목록을 홈 피드 카드 dict(VideoCardOut 형태)로 직렬화한다(최신순/개인화 공통)."""
+    return [
+        {
+            "id": v.id,
+            "title": v.title,
+            "channel_id": v.channel_id,
+            "channel_name": channel_names.get(v.channel_id, ""),
+            "channel_avatar": (
+                objects.get_presigned_url(channel_avatars[v.channel_id])
+                if channel_avatars.get(v.channel_id)
+                else None
+            ),
+            "thumbnail_url": objects.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
+            "views": v.view_count,
+            "uploaded_at": v.uploaded_at.isoformat(),
+        }
+        for v in videos
+    ]
+
+
+def get_videos_feed(session: Session, page: int = 1, current_user=None) -> dict:
+    """홈 피드 한 페이지를 직렬화 가능한 dict로 반환한다.
+
+    로그인 유저 + 추천 모델 산출물이 있으면 개인화 재랭킹 경로를 타고, 그 외(비로그인 또는
+    모델 부재)에는 모든 유저가 공유하는 최신순 글로벌 피드를 그대로 내려준다. 임시 추천기는
+    만들지 않는다 — 모델이 없으면 기존 최신순 동작이 유지된다.
+    """
+    recommender = get_recommender()
+    if current_user is not None and recommender.available():
+        return _get_personalized_feed(session, page, current_user, recommender)
+    return _get_recency_feed(session, page)
+
+
+def _get_recency_feed(session: Session, page: int) -> dict:
+    """최신순 글로벌 피드(누가 보든 동일) — page 키로 모든 유저가 공유하는 캐시에 담는다(read-through)."""
     cached = _feed_cache.get(page)
     if cached is not None:
         return cached
     videos, channel_names, channel_avatars, total = video_data.get_public_videos_page(session, page)
     result = {
-        "videos": [
-            {
-                "id": v.id,
-                "title": v.title,
-                "channel_id": v.channel_id,
-                "channel_name": channel_names.get(v.channel_id, ""),
-                "channel_avatar": (
-                    objects.get_presigned_url(channel_avatars[v.channel_id])
-                    if channel_avatars.get(v.channel_id)
-                    else None
-                ),
-                "thumbnail_url": objects.get_presigned_url(v.thumbnail_key) if v.thumbnail_key else None,
-                "views": v.view_count,
-                "uploaded_at": v.uploaded_at.isoformat(),
-            }
-            for v in videos
-        ],
+        "videos": _serialize_video_cards(videos, channel_names, channel_avatars),
         "total": total,
         "page": page,
     }
     _feed_cache.set(page, result)
     return result
+
+
+def _get_personalized_feed(session: Session, page: int, current_user, recommender) -> dict:
+    """개인화 피드: 후보풀 → 랭킹 DNN 점수 × softmax(카테고리 가중치)로 재랭킹 → 페이지네이션.
+
+    유저별이라 글로벌 캐시를 쓰지 않는다(후보풀이 상한이라 요청당 계산이 가볍다). 검색 임베딩이
+    없는 후보(콜드스타트)는 랭킹 뒤에 최신순으로 덧붙여 신규 업로드도 노출되게 한다.
+    """
+    pool = video_data.get_candidate_pool(session)
+    pool_by_id = {v.id: v for v in pool}
+    cat_idx = category_data.category_index_by_id(session)
+
+    weights = recommend_service.get_user_weights(session, current_user.id)
+    mults = recommend_service.softmax_category_multipliers(weights)
+    user_base = recommend_service.build_user_base_feats(session, current_user.id)
+
+    candidates = [
+        {
+            "video_id": v.id,
+            "category_index": cat_idx.get(v.category_id, _UNCLASSIFIED_INDEX),
+            "duration_sec": v.duration_sec,
+            "view_count": v.view_count,
+        }
+        for v in pool
+    ]
+    scored = recommender.rank(user_base, weights, candidates)
+
+    # 최종 점수 = 랭킹 DNN 점수 × 해당 영상 카테고리의 softmax 가중치.
+    ranked = sorted(
+        scored,
+        key=lambda vs: vs[1] * mults[cat_idx.get(pool_by_id[vs[0]].category_id, _UNCLASSIFIED_INDEX)],
+        reverse=True,
+    )
+    ranked_ids = [vid for vid, _ in ranked]
+    scored_set = set(ranked_ids)
+    # 검색에서 빠진 후보(임베딩 없음)는 최신순(pool 순서) 그대로 뒤에 붙인다.
+    leftover = [v.id for v in pool if v.id not in scored_set]
+    ordered_ids = ranked_ids + leftover
+
+    total = len(ordered_ids)
+    offset = (page - 1) * FEED_PAGE_SIZE
+    page_ids = ordered_ids[offset:offset + FEED_PAGE_SIZE]
+    page_videos = [pool_by_id[vid] for vid in page_ids]
+
+    channel_names, channel_avatars = video_data.get_channel_meta(
+        session, {v.channel_id for v in page_videos}
+    )
+    return {
+        "videos": _serialize_video_cards(page_videos, channel_names, channel_avatars),
+        "total": total,
+        "page": page,
+    }
 
 
 def get_playback_data(session: Session, video_id: str, current_user) -> dict:
