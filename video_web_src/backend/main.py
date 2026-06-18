@@ -35,6 +35,9 @@ FIELD_LABELS = {
     "password": "비밀번호",
     "name": "이름",
     "email": "이메일",
+    "current_password": "현재 비밀번호",
+    "new_password": "새 비밀번호",
+    "new_email": "이메일",
 }
 
 

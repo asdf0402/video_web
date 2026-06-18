@@ -13,6 +13,11 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
+# ── 공용 ────────────────────────────────────────────────────
+class MessageOut(BaseModel):
+    message: str
+
+
 # ── auth ────────────────────────────────────────────────────
 class MeOut(BaseModel):
     username: str
@@ -20,6 +25,12 @@ class MeOut(BaseModel):
     name: str
     avatar_url: str | None = None
     channel_id: str | None = None
+
+
+# ── 계정(account) ───────────────────────────────────────────
+class EmailChangeOut(BaseModel):
+    message: str
+    email: str  # 변경된 이메일 — 프론트가 프로필 카드를 즉시 갱신하는 데 쓴다.
 
 
 # ── 홈 피드 ─────────────────────────────────────────────────

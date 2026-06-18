@@ -30,6 +30,12 @@ def delete_refresh_session(session: Session, jti: str) -> None:
     session.commit()
 
 
+def delete_user_refresh_sessions(session: Session, user_id: str) -> None:
+    """한 유저의 refresh 세션을 전부 폐기한다(비밀번호 변경 시 다른 기기 로그아웃용)."""
+    session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+    session.commit()
+
+
 def purge_expired_refresh_sessions(session: Session, user_id: str, now: datetime) -> None:
     """만료 시각이 지난 세션 행을 정리한다(로그인 시 기회적 호출).
 
