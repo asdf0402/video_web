@@ -338,6 +338,19 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
     if channel is None or channel.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="삭제 권한이 없습니다.")
 
+    await delete_video_storage(session, video)
+
+    # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
+    _feed_cache.clear()
+
+
+async def delete_video_storage(session: Session, video) -> None:
+    """한 영상의 저장소 간 정리(MinIO → MongoDB → PostgreSQL)를 수행한다.
+
+    권한 검사는 호출자 책임 — delete_video_owned(소유자 검사 후)와
+    services.account.delete_account(본인 계정 전체 정리)가 공유한다.
+    """
+    video_id = video.id
     try:
         await run_in_threadpool(video_data.delete_video_objects, video_id)
     except Exception:
@@ -354,9 +367,6 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
         await run_in_threadpool(video_data.delete_video_rows, session, video)
     except VideoDeletionError:
         raise HTTPException(status_code=500, detail="영상 삭제 중 오류가 발생했습니다. (PostgreSQL)")
-
-    # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
-    _feed_cache.clear()
 
 
 def _load_video_and_channel(session: Session, video_id: str):

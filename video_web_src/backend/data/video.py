@@ -86,6 +86,11 @@ def get_channel_meta(session: Session, channel_ids) -> tuple[dict[str, str], dic
     return channel_names, channel_avatars
 
 
+def get_channel_video_ids(session: Session, channel_id: str) -> list[str]:
+    """한 채널의 전체 영상 id 목록(상태 무관 — 계정 탈퇴 시 전수 정리용)."""
+    return session.exec(select(Video.id).where(Video.channel_id == channel_id)).all()
+
+
 def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12):
     offset = (page - 1) * page_size
     # 처리 완료(ready)된 공개 영상만 노출한다(처리중/실패 영상은 홈에서 숨김).
