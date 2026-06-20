@@ -58,24 +58,46 @@ WEIGHT_MIN = 0
 WEIGHT_MAX = 10
 WEIGHT_DEFAULT = 5  # 균등 → softmax가 균등분포라 재랭킹에 영향 없음(중립)
 
-# ── 피처 차원 (towers/DNN 입력 구성 계약) ─────────────────────
-# item 피처: 카테고리 one-hot(15) ⊕ log1p(duration_sec) ⊕ log1p(view_count)
-ITEM_FEATURE_DIM = ACTIVE_CATEGORY_COUNT + 2
+# ── 학습 ID 임베딩 차원 (2019/2016 논문의 핵심) ──────────────
+# video_id/channel_id를 학습되는 임베딩으로 표현한다(one-hot 대체). 카테고리도 임베딩.
+VIDEO_EMB_DIM = 128
+CHANNEL_EMB_DIM = 128
+CATEGORY_EMB_DIM = 32
+
+# 타워 출력(= retrieval 임베딩) 차원.
+EMBEDDING_DIM = 128
+
+# item 수치 피처: log1p(view_count) ⊕ log1p(like_count) ⊕ log1p(duration_sec)
+ITEM_NUMERIC_DIM = 3
+# seed 영상 수치 피처: log1p(view_count) ⊕ log1p(like_count)
+SEED_NUMERIC_DIM = 2
+
 # user 기본 피처: 좋아요한 영상의 카테고리 히스토그램(15, 정규화) ⊕ log1p(좋아요 수)
 #   — PostgreSQL만으로 학습/서빙 모두 동일하게 계산 가능(서빙 경로에서 Mongo 불필요).
 USER_BASE_FEATURE_DIM = ACTIVE_CATEGORY_COUNT + 1
-# 카테고리 가중치 차원(= ACTIVE_CATEGORY_COUNT). user tower와 랭킹 DNN에 명시적으로 concat된다.
+# 카테고리 가중치 차원(= ACTIVE_CATEGORY_COUNT). query tower와 랭킹 DNN에 명시적으로 concat된다.
 CATEGORY_WEIGHT_DIM = ACTIVE_CATEGORY_COUNT
 
-# UserTower 입력 = user_base ⊕ weights
-USER_TOWER_INPUT_DIM = USER_BASE_FEATURE_DIM + CATEGORY_WEIGHT_DIM
-# RankingDNN 입력 = item ⊕ user_base ⊕ weights
-RANKING_INPUT_DIM = ITEM_FEATURE_DIM + USER_BASE_FEATURE_DIM + CATEGORY_WEIGHT_DIM
+# 쿼리 타워에 넣는 유저 past-watch 시퀀스 길이 상한.
+MAX_WATCH_HISTORY = 50
+
+# ── 타워/DNN 입력 차원 (임베딩 concat 후) ─────────────────────
+# Item 타워 = video_emb ⊕ channel_emb ⊕ category_emb ⊕ item_numeric = 291
+ITEM_TOWER_INPUT_DIM = VIDEO_EMB_DIM + CHANNEL_EMB_DIM + CATEGORY_EMB_DIM + ITEM_NUMERIC_DIM
+# Query 타워 = seed(video_emb ⊕ channel_emb ⊕ category_emb ⊕ seed_numeric)
+#             ⊕ history video_emb 평균 ⊕ user_base ⊕ weights = 449
+QUERY_TOWER_INPUT_DIM = (
+    VIDEO_EMB_DIM + CHANNEL_EMB_DIM + CATEGORY_EMB_DIM + SEED_NUMERIC_DIM
+    + VIDEO_EMB_DIM
+    + USER_BASE_FEATURE_DIM + CATEGORY_WEIGHT_DIM
+)
+# RankingDNN = 후보 item 피처(임베딩 ⊕ numeric) ⊕ history video_emb 평균 ⊕ user_base ⊕ weights = 450
+RANKING_INPUT_DIM = ITEM_TOWER_INPUT_DIM + VIDEO_EMB_DIM + USER_BASE_FEATURE_DIM + CATEGORY_WEIGHT_DIM
 
 # ── 모델 하이퍼파라미터(기본값) ───────────────────────────────
-EMBEDDING_DIM = 64
-TOWER_HIDDEN_DIM = 128
-RANKING_HIDDEN_DIM = 128
+# 타워 MLP: 입력 → 512 → 256 → 128(출력). 랭킹 MLP: 입력 → 512 → 256 → 128 → 1.
+TOWER_HIDDEN_DIMS = [512, 256, EMBEDDING_DIM]
+RANKING_HIDDEN_DIMS = [512, 256, 128]
 # Two-Tower softmax 온도(학습 손실용 — 카테고리 재랭킹 T와는 별개).
 RETRIEVAL_TEMPERATURE = 0.05
 

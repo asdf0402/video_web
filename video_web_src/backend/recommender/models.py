@@ -4,6 +4,11 @@
 (`load_state_dict`). 학습 스크립트도 같은 클래스를 import해 학습하므로, 저장된
 가중치와 추론 시 구조가 항상 일치한다(드리프트 없음).
 
+핵심: video_id/channel_id/category는 **학습되는 nn.Embedding**으로 표현한다(2019/2016
+논문의 ID 임베딩). 검색(Two-Tower)은 video/channel/category 임베딩을 query/item 타워가
+**공유**하고, 랭킹 DNN은 논문대로 **자체** 임베딩 테이블을 갖는다. 패딩 인덱스 0은
+시청 시퀀스 padding과 미지(unknown) id에 쓰이며, padding_idx=0으로 0 임베딩이 된다.
+
 torch는 이 모듈에서만(그리고 features/serving 내부에서만) import한다 — 웹 런타임은
 서빙 fallback 경로에서 torch 없이도 동작해야 하므로, 상위 모듈은 이걸 지연 import한다.
 """
@@ -15,64 +20,96 @@ import torch.nn.functional as F
 from . import config
 
 
-class ItemTower(nn.Module):
-    """아이템(영상) 콘텐츠 피처 → L2 정규화 임베딩."""
+def _build_mlp(in_dim: int, hidden_dims: list[int], out_dim: int | None = None) -> nn.Sequential:
+    """`in_dim → hidden_dims[...]( → out_dim)` MLP. 마지막 Linear 뒤에는 ReLU를 두지 않는다."""
+    dims = list(hidden_dims)
+    if out_dim is not None:
+        dims = dims + [out_dim]
+    layers: list[nn.Module] = []
+    prev = in_dim
+    for i, h in enumerate(dims):
+        layers.append(nn.Linear(prev, h))
+        if i < len(dims) - 1:
+            layers.append(nn.ReLU())
+        prev = h
+    return nn.Sequential(*layers)
 
-    def __init__(self, in_dim: int = config.ITEM_FEATURE_DIM,
-                 hidden_dim: int = config.TOWER_HIDDEN_DIM,
-                 out_dim: int = config.EMBEDDING_DIM):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim), nn.ReLU(),
-            nn.Linear(hidden_dim, out_dim),
-        )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.net(x), dim=-1)
-
-
-class UserTower(nn.Module):
-    """유저 피처(기본 피처 ⊕ 15차원 카테고리 가중치) → L2 정규화 임베딩."""
-
-    def __init__(self, in_dim: int = config.USER_TOWER_INPUT_DIM,
-                 hidden_dim: int = config.TOWER_HIDDEN_DIM,
-                 out_dim: int = config.EMBEDDING_DIM):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim), nn.ReLU(),
-            nn.Linear(hidden_dim, out_dim),
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.net(x), dim=-1)
+def _masked_mean(emb: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """시퀀스 임베딩 [B, L, D]을 mask [B, L]로 평균 풀링 → [B, D]. 빈 시퀀스는 0."""
+    mask = mask.unsqueeze(-1)                       # [B, L, 1]
+    summed = (emb * mask).sum(dim=1)                # [B, D]
+    count = mask.sum(dim=1).clamp(min=1.0)          # [B, 1]
+    return summed / count
 
 
 class TwoTower(nn.Module):
-    """검색(retrieval)용 Two-Tower(2019). user/item 임베딩의 내적이 관련도 점수."""
+    """검색(retrieval)용 Two-Tower(2019).
 
-    def __init__(self, user_in_dim: int = config.USER_TOWER_INPUT_DIM,
-                 item_in_dim: int = config.ITEM_FEATURE_DIM,
-                 hidden_dim: int = config.TOWER_HIDDEN_DIM,
+    video/channel/category 임베딩 테이블을 query/item 타워가 공유한다. item 임베딩과
+    query 임베딩의 내적이 관련도 점수. 두 타워의 출력은 L2 정규화된다.
+    """
+
+    def __init__(self, num_videos: int, num_channels: int,
+                 num_categories: int = config.ACTIVE_CATEGORY_COUNT,
+                 hidden_dims: list[int] | None = None,
                  embedding_dim: int = config.EMBEDDING_DIM):
         super().__init__()
-        self.user_tower = UserTower(user_in_dim, hidden_dim, embedding_dim)
-        self.item_tower = ItemTower(item_in_dim, hidden_dim, embedding_dim)
+        hidden_dims = list(hidden_dims or config.TOWER_HIDDEN_DIMS[:-1]) + [embedding_dim]
+        self.video_emb = nn.Embedding(num_videos, config.VIDEO_EMB_DIM, padding_idx=0)
+        self.channel_emb = nn.Embedding(num_channels, config.CHANNEL_EMB_DIM, padding_idx=0)
+        self.category_emb = nn.Embedding(num_categories, config.CATEGORY_EMB_DIM)
+        self.item_net = _build_mlp(config.ITEM_TOWER_INPUT_DIM, hidden_dims)
+        self.query_net = _build_mlp(config.QUERY_TOWER_INPUT_DIM, hidden_dims)
 
-    def forward(self, user_feats: torch.Tensor, item_feats: torch.Tensor):
-        return self.user_tower(user_feats), self.item_tower(item_feats)
+    def embed_items(self, video_idx, channel_idx, cat_idx, numeric) -> torch.Tensor:
+        x = torch.cat([
+            self.video_emb(video_idx),
+            self.channel_emb(channel_idx),
+            self.category_emb(cat_idx),
+            numeric,
+        ], dim=-1)
+        return F.normalize(self.item_net(x), dim=-1)
+
+    def embed_query(self, seed_video_idx, seed_channel_idx, seed_cat_idx, seed_numeric,
+                    has_seed, hist_video_idx, hist_mask, user_base, weights) -> torch.Tensor:
+        # seed 임베딩/수치는 has_seed(0/1)로 게이팅 → 홈 피드(zero-seed)는 0으로 무력화.
+        seed = torch.cat([
+            self.video_emb(seed_video_idx),
+            self.channel_emb(seed_channel_idx),
+            self.category_emb(seed_cat_idx),
+        ], dim=-1) * has_seed
+        seed_num = seed_numeric * has_seed
+        hist_mean = _masked_mean(self.video_emb(hist_video_idx), hist_mask)
+        x = torch.cat([seed, seed_num, hist_mean, user_base, weights], dim=-1)
+        return F.normalize(self.query_net(x), dim=-1)
 
 
 class RankingDNN(nn.Module):
-    """랭킹 DNN(2016). 입력 = item ⊕ user_base ⊕ 15차원 가중치 → 스칼라 점수(예상 시청시간 로짓)."""
+    """랭킹 DNN(2016). 자체 video/channel/category 임베딩 보유(검색과 분리 학습).
 
-    def __init__(self, in_dim: int = config.RANKING_INPUT_DIM,
-                 hidden_dim: int = config.RANKING_HIDDEN_DIM):
+    입력 = 후보 item(임베딩 ⊕ numeric) ⊕ history video_emb 평균 ⊕ user_base ⊕ 가중치
+    → 스칼라 로짓(weighted LR; 서빙은 exp(logit)=기대 시청시간).
+    """
+
+    def __init__(self, num_videos: int, num_channels: int,
+                 num_categories: int = config.ACTIVE_CATEGORY_COUNT,
+                 hidden_dims: list[int] | None = None):
         super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim), nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim // 2), nn.ReLU(),
-            nn.Linear(hidden_dim // 2, 1),
-        )
+        hidden_dims = list(hidden_dims or config.RANKING_HIDDEN_DIMS)
+        self.video_emb = nn.Embedding(num_videos, config.VIDEO_EMB_DIM, padding_idx=0)
+        self.channel_emb = nn.Embedding(num_channels, config.CHANNEL_EMB_DIM, padding_idx=0)
+        self.category_emb = nn.Embedding(num_categories, config.CATEGORY_EMB_DIM)
+        self.net = _build_mlp(config.RANKING_INPUT_DIM, hidden_dims, out_dim=1)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, cand_video_idx, cand_channel_idx, cand_cat_idx, cand_numeric,
+                hist_video_idx, hist_mask, user_base, weights) -> torch.Tensor:
+        item = torch.cat([
+            self.video_emb(cand_video_idx),
+            self.channel_emb(cand_channel_idx),
+            self.category_emb(cand_cat_idx),
+            cand_numeric,
+        ], dim=-1)
+        hist_mean = _masked_mean(self.video_emb(hist_video_idx), hist_mask)
+        x = torch.cat([item, hist_mean, user_base, weights], dim=-1)
         return self.net(x).squeeze(-1)

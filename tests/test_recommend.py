@@ -146,7 +146,7 @@ def test_personalized_feed_applies_category_multiplier(auth_client, db_session, 
         def available(self):
             return True
 
-        def rank(self, user_base, user_weights, candidates):
+        def rank(self, seed, watch_history, user_base, weights, candidates):
             out = []
             for c in candidates:
                 base = 2.0 if c["category_index"] == music_idx else 1.0
@@ -157,6 +157,12 @@ def test_personalized_feed_applies_category_multiplier(auth_client, db_session, 
     # presign 부수효과 차단.
     from video_web_src.backend.services import video as vs
     monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    # 개인화 경로는 시청기록(Mongo)을 읽으므로 빈 기록으로 스텁(실제 Mongo 불필요).
+    from video_web_src.backend.data import watch_history as wh_data
+
+    async def _empty_history(*a, **k):
+        return []
+    monkeypatch.setattr(wh_data, "get_recent_history", _empty_history)
 
     data = client.get("/videos").json()
     ids = [v["id"] for v in data["videos"]]
@@ -175,3 +181,27 @@ def test_feed_falls_back_to_recency_without_model(auth_client, db_session, monke
     v = _seed_video(db_session, owner_id="o3", category=cat)
     data = client.get("/videos").json()
     assert any(item["id"] == v.id for item in data["videos"])
+
+
+def test_related_falls_back_to_same_category(auth_client, db_session, monkeypatch):
+    # 추천 모델 부재 시 관련 영상은 같은 카테고리 최신순으로 폴백하고, seed 자신은 제외한다.
+    client, username = auth_client
+    category_data.seed_categories(db_session)
+    cats = {c.name: c for c in db_session.exec(select(Category)).all()}
+    music, game = cats["음악"], cats["게임"]
+    from video_web_src.backend.services import video as vs
+    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+
+    seed = _seed_video(db_session, owner_id="o1", category=music)
+    same = _seed_video(db_session, owner_id="o2", category=music)
+    other = _seed_video(db_session, owner_id="o3", category=game)
+
+    data = client.get(f"/video/{seed.id}/related").json()
+    ids = {item["id"] for item in data["videos"]}
+    assert same.id in ids            # 같은 카테고리(음악)는 포함
+    assert seed.id not in ids        # seed 자신은 제외
+    assert other.id not in ids       # 다른 카테고리(게임)는 폴백에서 제외
+
+
+def test_related_404_for_missing_video(client):
+    assert client.get("/video/does-not-exist/related").status_code == 404

@@ -2,11 +2,18 @@
 
 YouTube식 2단계 추천의 **오프라인 학습** 코드. 모델 정의·피처·카테고리 순서는 웹 서비스와
 공유한다(`video_web_src/backend/recommender/`). 학습은 여기서 돌리고, 산출물(state_dict +
-아이템 임베딩)을 서비스에 배포하면 서빙이 같은 구조로 `load_state_dict` 해서 추론한다.
+아이템 임베딩 + vocab)을 서비스에 배포하면 서빙이 같은 구조로 `load_state_dict` 해서 추론한다.
 
+- **학습 ID 임베딩**: video_id/channel_id/category를 학습되는 `nn.Embedding`으로 표현한다
+  (one-hot 대체). vocab(video_id/channel_id→인덱스)은 `data_extraction.build_vocabs`가
+  결정적으로 만들어 두 학습 스크립트·서빙이 공유한다(0=pad/unknown).
 - **검색(retrieval)**: Two-Tower (2019, Sampling-Bias-Corrected). in-batch negatives + logQ 보정.
-- **랭킹(ranking)**: DNN (2016). 시청시간(log1p) 회귀.
-- 두 모델 모두 user tower / 랭킹 입력에 **15차원 카테고리 가중치**가 concat된다.
+  쿼리 타워(2019 그림) = **seed 영상 피처 ⊕ 유저 past-watch 시퀀스 ⊕ user_base ⊕ 카테고리
+  가중치**. 학습은 시청 시퀀스의 next-item 쌍(seed=직전 시청, 일부 seed dropout으로 zero-seed)
+  + 좋아요 쌍(zero-seed)을 함께 쓴다. video/channel/category 임베딩은 query/item 타워가 공유.
+- **랭킹(ranking)**: DNN (2016). **weighted logistic regression** — positive(시청)는 시청시간
+  가중, negative(비시청 샘플)는 가중 1. 서빙 score = `exp(logit)`(기대 시청시간). 자체 임베딩 보유.
+- 두 모델 모두 입력에 **15차원 카테고리 가중치**가 concat된다.
 
 ## 설치
 
@@ -21,9 +28,9 @@ pip install -r ml/requirements.txt
 순서대로 실행한다:
 
 ```bash
-python -m ml.train_two_tower   # user_tower.pt, item_embeddings.pt, item_ids.json 생성
-python -m ml.train_ranking     # ranking_model.pt 생성
-python -m ml.export            # meta.json 작성 + 번들 검증
+python -m ml.train_two_tower   # two_tower.pt, item_embeddings.pt, item_ids.json, *_vocab.json 생성
+python -m ml.train_ranking     # ranking_model.pt 생성(vocab은 결정적 재생성 — two-tower와 일치)
+python -m ml.export            # meta.json 작성(vocab 크기 포함) + 번들 검증
 ```
 
 산출물은 기본적으로 `ml/artifacts/`(gitignore)에 생성된다. 위치는 환경변수
@@ -34,8 +41,12 @@ python -m ml.export            # meta.json 작성 + 번들 검증
 서비스는 `RECOMMENDER_ARTIFACT_DIR`(기본 `ml/artifacts/`)의 번들을 로드한다:
 
 ```
-meta.json  item_embeddings.pt  item_ids.json  user_tower.pt  ranking_model.pt
+meta.json  two_tower.pt  ranking_model.pt  item_embeddings.pt  item_ids.json
+video_vocab.json  channel_vocab.json
 ```
+
+홈 피드는 seed 없이(zero-seed) 쿼리 타워를 재사용하고, 플레이어의 "관련 영상"
+(`GET /video/{id}/related`)은 현재 영상을 seed로 넣어 같은 타워로 검색한다.
 
 - 서빙은 `meta.json.category_order`가 현재 `recommender/config.py`의 `DEFAULT_CATEGORIES`와
   **동일한지 검증**한다. 다르면(카테고리 추가/순서 변경) 로드를 거부하고 최신순 피드로 폴백한다.

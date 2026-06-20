@@ -1,14 +1,20 @@
 """랭킹 DNN 학습(2016, Deep Neural Networks for YouTube Recommendations).
 
-라벨: 시청기록의 position_sec(시청시간). 2016 논문의 가중 로지스틱 대신, 포트폴리오
-단순화를 위해 log1p(시청시간) MSE 회귀로 학습한다(서빙은 이 점수를 그대로 video score로 쓰고,
-거기에 카테고리 softmax 가중치를 곱한다). 입력 = item ⊕ user_base ⊕ 15차원 가중치(서빙과 동일).
+2016 논문의 **weighted logistic regression**을 구현한다: positive(시청)는 시청시간으로
+가중하고, negative(비시청 임프레션 샘플)는 가중 1로 둔다. `BCEWithLogitsLoss(reduction='none')`
+× per-sample weight로 학습한다. 서빙은 score = exp(logit)을 기대 시청시간으로 쓴다.
+
+입력 = 후보 item(임베딩 ⊕ 수치) ⊕ history video_emb 평균 ⊕ user_base ⊕ 15차원 가중치.
+video/channel/category 임베딩은 검색과 분리된 **자체** 테이블이지만 vocab(인덱스 매핑)은
+two-tower와 공유한다(data_extraction.build_vocabs가 결정적).
 
 저장물: ranking_model.pt. 실행(리포지토리 루트에서):
     python -m ml.train_ranking
 """
 
+import math
 import os
+import random
 from pathlib import Path
 
 import torch
@@ -18,12 +24,12 @@ from video_web_src.backend.recommender import config, features
 from video_web_src.backend.recommender.models import RankingDNN
 
 from ml import data_extraction as extract
+from ml.train_two_tower import build_item_index, _user_sequences, _uniform_weights
 
 ARTIFACT_DIR = Path(os.getenv("RECOMMENDER_ARTIFACT_DIR", str(Path(__file__).resolve().parent / "artifacts")))
 
-
-def _uniform_weights() -> list[int]:
-    return [config.WEIGHT_DEFAULT] * config.ACTIVE_CATEGORY_COUNT
+# positive 1개당 샘플링하는 비시청 negative 수.
+NEG_PER_POS = 4
 
 
 def build_training_data():
@@ -37,46 +43,90 @@ def build_training_data():
     db = extract.get_mongo_db()
     history = extract.extract_watch_history(db)
 
+    video_vocab, channel_vocab = extract.build_vocabs(videos)
     like_hist = extract.like_category_histograms(videos, likes)
-    item_by_id = {}
-    for _, v in videos.iterrows():
-        item_by_id[v["video_id"]] = features.item_feature_vector(
-            int(v["category_index"]), float(v["duration_sec"]), float(v["view_count"])
-        )
+    item = build_item_index(videos, video_vocab, channel_vocab)
+    user_seq = _user_sequences(history, item)
+    ready_ids = list(item.keys())
 
-    X, y = [], []
+    def user_feats(uid):
+        base = features.user_base_feature_vector(like_hist.get(uid, [0] * config.ACTIVE_CATEGORY_COUNT))
+        weights_norm = config.normalize_weights(weights_by_user.get(uid, _uniform_weights()))
+        return base, weights_norm
+
+    samples: list[dict] = []
     for _, row in history.iterrows():
         uid, vid = row["user_id"], row["video_id"]
-        if vid not in item_by_id:
+        if vid not in item:
             continue
-        base = features.user_base_feature_vector(like_hist.get(uid, [0] * config.ACTIVE_CATEGORY_COUNT))
-        weights = weights_by_user.get(uid, _uniform_weights())
-        X.append(features.ranking_input(item_by_id[vid], base, weights))
-        y.append(float(row["position_sec"]))
-    return X, y
+        base, weights_norm = user_feats(uid)
+        seq = user_seq.get(uid, [])
+        hist_idx = [item[v]["v"] for v in reversed(seq)][:config.MAX_WATCH_HISTORY]
+        watched = set(seq)
+
+        # positive: 시청 = 라벨 1, 가중치 = 1 + log1p(시청시간).
+        samples.append(_make_sample(item[vid], hist_idx, base, weights_norm,
+                                    label=1.0, weight=1.0 + math.log1p(float(row["position_sec"]))))
+        # negative: 비시청 ready 영상 샘플 = 라벨 0, 가중치 1.
+        if len(ready_ids) > 1:
+            for _ in range(NEG_PER_POS):
+                nvid = random.choice(ready_ids)
+                if nvid in watched or nvid == vid:
+                    continue
+                samples.append(_make_sample(item[nvid], hist_idx, base, weights_norm,
+                                            label=0.0, weight=1.0))
+    return samples, video_vocab, channel_vocab
+
+
+def _make_sample(cand, hist_idx, base, weights_norm, label, weight) -> dict:
+    return {
+        "cand": (cand["v"], cand["c"], cand["cat"], cand["num"]),
+        "hist": hist_idx,
+        "base": base,
+        "w": weights_norm,
+        "label": label,
+        "weight": weight,
+    }
+
+
+def _batch_tensors(batch):
+    cand_v = torch.tensor([b["cand"][0] for b in batch])
+    cand_c = torch.tensor([b["cand"][1] for b in batch])
+    cand_cat = torch.tensor([b["cand"][2] for b in batch])
+    cand_num = features.to_tensor([b["cand"][3] for b in batch])
+    padded = [features.pad_history(b["hist"]) for b in batch]
+    hist_idx = torch.tensor([p[0] for p in padded])
+    hist_mask = features.to_tensor([p[1] for p in padded])
+    base = features.to_tensor([b["base"] for b in batch])
+    weights = features.to_tensor([b["w"] for b in batch])
+    labels = features.to_tensor([b["label"] for b in batch])
+    sample_w = features.to_tensor([b["weight"] for b in batch])
+    return cand_v, cand_c, cand_cat, cand_num, hist_idx, hist_mask, base, weights, labels, sample_w
 
 
 def train(epochs: int = 20, batch_size: int = 256, lr: float = 1e-3):
-    X, y = build_training_data()
-    if not X:
+    samples, video_vocab, channel_vocab = build_training_data()
+    if not samples:
         raise SystemExit("학습할 시청기록이 없습니다.")
 
-    X_t = features.to_tensor(X)
-    y_t = torch.log1p(torch.tensor(y, dtype=torch.float32))  # 시청시간 → log1p 회귀 타깃
-
-    model = RankingDNN()
+    num_videos = len(video_vocab) + 1
+    num_channels = len(channel_vocab) + 1
+    model = RankingDNN(num_videos, num_channels)
     optim = torch.optim.Adam(model.parameters(), lr=lr)
-    loss_fn = nn.MSELoss()
+    loss_fn = nn.BCEWithLogitsLoss(reduction="none")  # per-sample 가중 위해 reduction 없음
 
     model.train()
     for epoch in range(epochs):
+        random.seed(epoch)
         torch.manual_seed(epoch)
-        perm = torch.randperm(len(X_t))
+        perm = torch.randperm(len(samples)).tolist()
         epoch_loss = 0.0
-        for start in range(0, len(X_t), batch_size):
-            idx = perm[start:start + batch_size]
-            pred = model(X_t[idx])
-            loss = loss_fn(pred, y_t[idx])
+        for start in range(0, len(samples), batch_size):
+            batch = [samples[i] for i in perm[start:start + batch_size]]
+            (cand_v, cand_c, cand_cat, cand_num, hist_idx, hist_mask,
+             base, weights, labels, sample_w) = _batch_tensors(batch)
+            logits = model(cand_v, cand_c, cand_cat, cand_num, hist_idx, hist_mask, base, weights)
+            loss = (loss_fn(logits, labels) * sample_w).mean()  # weighted LR
             optim.zero_grad()
             loss.backward()
             optim.step()

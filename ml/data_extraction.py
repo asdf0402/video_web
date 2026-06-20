@@ -32,18 +32,37 @@ def get_mongo_db():
 
 
 def extract_videos(conn) -> pd.DataFrame:
-    """ready 공개 영상 + 카테고리 인덱스/길이/조회수."""
+    """ready 영상 + 채널/카테고리 인덱스/길이/조회수/좋아요수(아이템 임베딩·수치 피처용)."""
     df = pd.read_sql(
         """
-        SELECT v.id AS video_id, c.name AS category_name,
-               v.duration_sec, v.view_count
-        FROM video v JOIN category c ON v.category_id = c.id
+        SELECT v.id AS video_id, v.channel_id, c.name AS category_name,
+               v.duration_sec, v.view_count,
+               COALESCE(l.like_count, 0) AS like_count
+        FROM video v
+        JOIN category c ON v.category_id = c.id
+        LEFT JOIN (
+            SELECT video_id, COUNT(*) AS like_count
+            FROM videolike WHERE is_like = true GROUP BY video_id
+        ) l ON l.video_id = v.id
         WHERE v.status = 'ready'
         """,
         conn,
     )
     df["category_index"] = df["category_name"].map(config.category_index)
     return df
+
+
+def build_vocabs(videos: pd.DataFrame) -> tuple[dict[str, int], dict[str, int]]:
+    """video_id/channel_id → 학습 임베딩 인덱스(0=pad/unknown, 실제 id는 1부터).
+
+    id를 정렬해 결정적으로 매핑한다 — 두 학습 스크립트가 독립 실행돼도 동일 vocab을 얻어
+    검색/랭킹 임베딩 인덱스가 일치한다(서빙은 저장된 vocab json을 그대로 쓴다).
+    """
+    video_ids = sorted(videos["video_id"].tolist())
+    channel_ids = sorted(set(videos["channel_id"].tolist()))
+    video_vocab = {vid: i + 1 for i, vid in enumerate(video_ids)}
+    channel_vocab = {cid: i + 1 for i, cid in enumerate(channel_ids)}
+    return video_vocab, channel_vocab
 
 
 def extract_likes(conn) -> pd.DataFrame:
@@ -72,14 +91,22 @@ def extract_category_weights(conn) -> dict[str, list[int]]:
 
 
 def extract_watch_history(db) -> pd.DataFrame:
-    """Mongo watch_history → (user_id, video_id, position_sec). 랭킹 시청시간 라벨의 원천."""
-    docs = list(db.watch_history.find({}, {"_id": 0, "user_id": 1, "video_id": 1, "position_sec": 1}))
+    """Mongo watch_history → (user_id, video_id, position_sec, watched_at).
+
+    유저별 시청 시퀀스(쿼리 타워 past-watch · 랭킹 라벨)의 원천. 채널/카테고리/길이는
+    videos df와 video_id로 조인해 보강하므로 여기서는 가져오지 않는다(레거시 문서 호환)."""
+    docs = list(db.watch_history.find(
+        {}, {"_id": 0, "user_id": 1, "video_id": 1, "position_sec": 1, "watched_at": 1}
+    ))
+    cols = ["user_id", "video_id", "position_sec", "watched_at"]
     if not docs:
-        return pd.DataFrame(columns=["user_id", "video_id", "position_sec"])
+        return pd.DataFrame(columns=cols)
     df = pd.DataFrame(docs)
     if "position_sec" not in df:
         df["position_sec"] = 0
     df["position_sec"] = df["position_sec"].fillna(0).astype(float)
+    if "watched_at" not in df:
+        df["watched_at"] = pd.NaT
     return df
 
 

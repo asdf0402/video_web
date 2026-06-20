@@ -20,20 +20,30 @@ from video_web_src.backend.recommender import config
 
 ARTIFACT_DIR = Path(os.getenv("RECOMMENDER_ARTIFACT_DIR", str(Path(__file__).resolve().parent / "artifacts")))
 
-REQUIRED_FILES = ["user_tower.pt", "item_embeddings.pt", "item_ids.json", "ranking_model.pt"]
+REQUIRED_FILES = [
+    "two_tower.pt", "ranking_model.pt", "item_embeddings.pt", "item_ids.json",
+    "video_vocab.json", "channel_vocab.json",
+]
 
 
 def build_meta() -> dict:
+    # vocab 크기는 학습이 만든 파일에서 읽는다(0=pad 자리 +1). 서빙이 모델 임베딩 테이블을
+    # 이 크기로 재구성해 state_dict를 부어넣는다.
+    video_vocab = json.loads((ARTIFACT_DIR / "video_vocab.json").read_text(encoding="utf-8"))
+    channel_vocab = json.loads((ARTIFACT_DIR / "channel_vocab.json").read_text(encoding="utf-8"))
     return {
         "category_order": config.DEFAULT_CATEGORIES,
         "embedding_dim": config.EMBEDDING_DIM,
-        "tower_hidden_dim": config.TOWER_HIDDEN_DIM,
-        "ranking_hidden_dim": config.RANKING_HIDDEN_DIM,
-        "item_feature_dim": config.ITEM_FEATURE_DIM,
-        "user_base_feature_dim": config.USER_BASE_FEATURE_DIM,
-        "category_weight_dim": config.CATEGORY_WEIGHT_DIM,
-        "user_tower_input_dim": config.USER_TOWER_INPUT_DIM,
+        "num_videos": len(video_vocab) + 1,
+        "num_channels": len(channel_vocab) + 1,
+        "num_categories": config.ACTIVE_CATEGORY_COUNT,
+        "video_emb_dim": config.VIDEO_EMB_DIM,
+        "channel_emb_dim": config.CHANNEL_EMB_DIM,
+        "category_emb_dim": config.CATEGORY_EMB_DIM,
+        "item_tower_input_dim": config.ITEM_TOWER_INPUT_DIM,
+        "query_tower_input_dim": config.QUERY_TOWER_INPUT_DIM,
         "ranking_input_dim": config.RANKING_INPUT_DIM,
+        "max_watch_history": config.MAX_WATCH_HISTORY,
         "trained_at": datetime.now(timezone.utc).isoformat(),
     }
 

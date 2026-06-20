@@ -12,12 +12,21 @@ log = logging.getLogger(__name__)
 _FILTER_KEYS = ("user_id", "video_id")
 
 
-async def upsert_watch_history(user_id: str, video_id: str, position_sec: int | None = None) -> None:
+async def upsert_watch_history(
+    user_id: str,
+    video_id: str,
+    position_sec: int | None = None,
+    channel_id: str | None = None,
+    category_id: int | None = None,
+    duration_sec: int | None = None,
+) -> None:
     """시청기록을 (user_id, video_id)당 한 문서로 upsert 한다.
 
     문서의 필드/기본값은 WatchHistoryDocument가 정의한다. 그 문서 형태에서 $set/$setOnInsert를
     파생한다: watched_at은 항상 갱신(최근 본 영상 정렬용), position_sec은 주어졌을 때만 갱신한다
     — 영상 페이지를 여는 것만으로 저장된 이어보기 위치가 0으로 덮어써지지 않게 하기 위함.
+    추천 메타(channel_id/category_id/duration_sec)는 주어졌을 때 $set으로 갱신한다 — 안정적인
+    값이라 반복 set이 무해하고, 필드 없는 레거시 문서를 다음 시청 때 점진적으로 백필한다.
     나머지(created_at, 그리고 position 미지정 시 position_sec=0)는 최초 삽입시에만 넣는다.
     """
     now = datetime.now(timezone.utc)
@@ -27,11 +36,18 @@ async def upsert_watch_history(user_id: str, video_id: str, position_sec: int | 
         watched_at=now,
         created_at=now,
         position_sec=position_sec or 0,
+        channel_id=channel_id,
+        category_id=category_id,
+        duration_sec=duration_sec or 0,
     ).model_dump()
 
     set_fields = {"watched_at": doc["watched_at"]}
     if position_sec is not None:
         set_fields["position_sec"] = doc["position_sec"]
+    for field, value in (("channel_id", channel_id), ("category_id", category_id),
+                         ("duration_sec", duration_sec)):
+        if value is not None:
+            set_fields[field] = doc[field]
     # 최초 삽입시에만 넣을 필드: 필터 키와 이미 $set에 들어간 키는 제외.
     set_on_insert = {
         k: v for k, v in doc.items() if k not in _FILTER_KEYS and k not in set_fields

@@ -21,3 +21,7 @@ class WatchHistoryDocument(BaseModel):
     watched_at: datetime
     created_at: datetime
     position_sec: int = 0
+    # 추천 학습/서빙용 영상 메타(영상을 연 시점에 채워진다). 레거시 문서 호환 위해 Optional.
+    channel_id: str | None = None
+    category_id: int | None = None
+    duration_sec: int = 0

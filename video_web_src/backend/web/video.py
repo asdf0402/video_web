@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
 from .paths import FRONTEND_DIR
@@ -11,22 +12,54 @@ from ..model import (
     LikeStateOut,
     PlaybackOut,
 )
+from ..recommender import config as rec_config
 from ..services import auth
 from ..services import video as video_service
 from ..data.database_init import SessionDep
 from ..data import video as video_data
+from ..data import watch_history as watch_history_data
 
 router = APIRouter()
 
 
+async def _recent_history(current_user):
+    """로그인 유저의 최근 시청기록(개인화 쿼리 타워 입력)을 Mongo에서 await로 조회한다.
+
+    추천 모델이 없으면(최신순 폴백) 시청기록이 쓰이지 않으므로 Mongo 접근을 건너뛴다.
+    video_service.get_recommender를 통해 판단해 테스트의 monkeypatch와 동일한 싱글턴을 본다.
+    """
+    if current_user is None or not video_service.get_recommender().available():
+        return None
+    return await watch_history_data.get_recent_history(
+        current_user.id, limit=rec_config.MAX_WATCH_HISTORY
+    )
+
+
 @router.get("/videos", response_model=FeedOut)
-def get_videos(
+async def get_videos(
     session: SessionDep,
     page: int = 1,
     current_user=Depends(auth.get_current_user_optional),
 ):
-    # 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순 글로벌 피드(서비스가 분기).
-    return video_service.get_videos_feed(session, page, current_user)
+    # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
+    # 스레드풀로 오프로드한다. 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순(서비스가 분기).
+    watch_history = await _recent_history(current_user)
+    return await run_in_threadpool(
+        video_service.get_videos_feed, session, page, current_user, watch_history
+    )
+
+
+@router.get("/video/{video_id}/related", response_model=FeedOut)
+async def get_related(
+    video_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    # seed = 현재 영상. 로그인 시 시청기록을 쿼리 타워에 함께 넣고, 동기 작업은 스레드풀로.
+    watch_history = await _recent_history(current_user)
+    return await run_in_threadpool(
+        video_service.get_related_videos, session, video_id, current_user, watch_history
+    )
 
 
 # Accept 헤더로 분기해 HTML(FileResponse) 또는 재생 JSON을 돌려준다. FastAPI는 Response
@@ -51,7 +84,11 @@ async def get_video_playback(
     if data.get("status") == "ready":
         background_tasks.add_task(video_data.increment_view_count, video_id)  # 로그인 무관 집계
         if current_user is not None:
-            background_tasks.add_task(video_service.record_watch_history, current_user.id, video_id)
+            # 재생 데이터에 이미 있는 영상 메타(채널/카테고리/길이)를 함께 기록(추가 쿼리 없음).
+            background_tasks.add_task(
+                video_service.record_watch_history, current_user.id, video_id,
+                data.get("channel_id"), data.get("category_id"), data.get("duration_sec"),
+            )
     return data
 
 
