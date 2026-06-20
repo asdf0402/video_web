@@ -22,18 +22,17 @@ from ..data import watch_history as watch_history_data
 router = APIRouter()
 
 
-async def _recent_history(current_user, skip_if_feed_cached: bool = False):
+async def _recent_history(current_user):
     """로그인 유저의 최근 시청기록(개인화 쿼리 타워 입력)을 Mongo에서 await로 조회한다.
 
     추천 모델이 없으면(최신순 폴백) 시청기록이 쓰이지 않으므로 Mongo 접근을 건너뛴다.
-    홈 피드는 정렬 결과가 캐시되면(스크롤/페이지네이션) 재계산하지 않으니 시청기록도 필요 없어
-    skip_if_feed_cached=True로 건너뛴다 — 캐시는 영상 클릭/가중치 변경 때만 무효화된다. 반면
-    관련 영상(/related)은 매 요청 seed 기반으로 재계산하므로 시청기록을 항상 가져온다.
+    또 정렬 결과가 캐시되면(스크롤/페이지네이션) 재계산하지 않으니 시청기록도 필요 없어
+    건너뛴다 — 캐시는 영상 클릭/가중치 변경 때만 무효화된다.
     video_service.get_recommender를 통해 판단해 테스트의 monkeypatch와 동일한 싱글턴을 본다.
     """
     if current_user is None or not video_service.get_recommender().available():
         return None
-    if skip_if_feed_cached and video_service.has_cached_personalized_feed(current_user.id):
+    if video_service.has_cached_personalized_feed(current_user.id):
         return None
     return await watch_history_data.get_recent_history(
         current_user.id, limit=rec_config.MAX_WATCH_HISTORY
@@ -49,22 +48,9 @@ async def get_videos(
     # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
     # 스레드풀로 오프로드한다. 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순(서비스가 분기).
     # 정렬 결과가 캐시돼 있으면(페이지네이션) 재계산하지 않으므로 시청기록 조회도 건너뛴다.
-    watch_history = await _recent_history(current_user, skip_if_feed_cached=True)
-    return await run_in_threadpool(
-        video_service.get_videos_feed, session, page, current_user, watch_history
-    )
-
-
-@router.get("/video/{video_id}/related", response_model=FeedOut)
-async def get_related(
-    video_id: str,
-    session: SessionDep,
-    current_user=Depends(auth.get_current_user_optional),
-):
-    # seed = 현재 영상. 로그인 시 시청기록을 쿼리 타워에 함께 넣고, 동기 작업은 스레드풀로.
     watch_history = await _recent_history(current_user)
     return await run_in_threadpool(
-        video_service.get_related_videos, session, video_id, current_user, watch_history
+        video_service.get_videos_feed, session, page, current_user, watch_history
     )
 
 

@@ -149,22 +149,6 @@ def get_like_counts(session: Session, video_ids) -> dict[str, int]:
     return {vid: count for vid, count in rows}
 
 
-def get_related_videos_by_category(session: Session, category_id: int, exclude_video_id: str,
-                                   limit: int = 12) -> list[Video]:
-    """같은 카테고리의 공개·ready 영상을 최신순으로(추천 모델 부재 시 관련영상 폴백)."""
-    return session.exec(
-        select(Video)
-        .where(
-            Video.category_id == category_id,
-            Video.visibility == "public",
-            Video.status == "ready",
-            Video.id != exclude_video_id,
-        )
-        .order_by(Video.uploaded_at.desc())
-        .limit(limit)
-    ).all()
-
-
 def delete_video_rows(session: Session, video: Video) -> None:
     """Video와 이를 참조하는 FK 행을 한 트랜잭션으로 삭제한다(순수 PostgreSQL, 동기).
 
