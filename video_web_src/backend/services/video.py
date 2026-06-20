@@ -1,4 +1,6 @@
 import logging
+import math
+import random
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -26,10 +28,26 @@ FEED_PAGE_SIZE = 12
 # 후보 카테고리 매핑에 없을 때의 기본 인덱스('미분류').
 _UNCLASSIFIED_INDEX = rec_config.DEFAULT_CATEGORIES.index(rec_config.DEFAULT_CATEGORY)
 
+# 콜드스타트(검색 임베딩이 없는 신규 업로드) 후보의 샘플링 가중치 = 최저 모델 가중치 × 이 비율.
+# 작게 둬서 대체로 아래쪽에 머물되, 새로고침마다 가끔 위로 올라와 노출 기회를 준다(탐색).
+_COLD_START_WEIGHT_RATIO = 0.1
+
 # 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
 # 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
 # 캐시된 URL이 만료될 일은 없다. 새 업로드는 최대 TTL 뒤 자연 반영된다.
 _feed_cache = TTLCache(ttl_seconds=30)
+
+# 개인화 피드는 "(video_id, 샘플링 가중치) 리스트"를 유저별로 캐시한다(키=user_id).
+# 페이지를 내릴 때(스크롤/페이지네이션)는 이 캐시 위에서 가벼운 작업만 하고 추천 모델(torch)을
+# 다시 돌리지 않는다. 추천을 재계산하는 건 추천 입력이 바뀔 때뿐이다: 영상 클릭(시청 기록) ·
+# 카테고리 가중치 변경 → invalidate_personalized_feed로 해당 유저 캐시만 비운다. 값이 id+가중치
+# 뿐이라 presigned URL 만료와 무관하다(페이지를 조립할 때마다 새로 서명한다). TTL은 클릭이
+# 한동안 없어도 신규 업로드가 결국 반영되게 하는 안전망이다.
+#
+# 새로고침마다 피드를 섞기 위해, 요청의 seed로 점수 비례 가중 샘플링(_weighted_sample_order)을
+# 적용한다 — 같은 seed면 같은 순서라 무한스크롤이 일관되고, 새 seed(새로고침)면 순서가 바뀐다.
+# 비싼 점수 계산은 캐시하고, 싼 셔플만 매 요청 수행한다.
+_personalized_cache = TTLCache(ttl_seconds=600)
 
 
 def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -> list[dict]:
@@ -53,17 +71,19 @@ def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -
     ]
 
 
-def get_videos_feed(session: Session, page: int = 1, current_user=None, watch_history=None) -> dict:
+def get_videos_feed(session: Session, page: int = 1, current_user=None, watch_history=None,
+                    seed=None) -> dict:
     """홈 피드 한 페이지를 직렬화 가능한 dict로 반환한다.
 
     로그인 유저 + 추천 모델 산출물이 있으면 개인화 재랭킹 경로를 타고, 그 외(비로그인 또는
     모델 부재)에는 모든 유저가 공유하는 최신순 글로벌 피드를 그대로 내려준다. 임시 추천기는
     만들지 않는다 — 모델이 없으면 기존 최신순 동작이 유지된다. watch_history(Mongo 조회 결과)는
     웹 계층이 event loop에서 미리 await해 넘긴다(이 함수는 동기 — 스레드풀에서 호출된다).
+    seed는 개인화 피드의 새로고침별 셔플용(없으면 순수 점수 순서). 최신순 피드는 seed 무시.
     """
     recommender = get_recommender()
     if current_user is not None and recommender.available():
-        return _get_personalized_feed(session, page, current_user, recommender, watch_history)
+        return _get_personalized_feed(session, page, current_user, recommender, watch_history, seed)
     return _get_recency_feed(session, page)
 
 
@@ -99,12 +119,29 @@ def _get_recency_feed(session: Session, page: int) -> dict:
 
 
 def _get_personalized_feed(session: Session, page: int, current_user, recommender,
-                           watch_history=None) -> dict:
-    """개인화 피드: 후보풀 → 쿼리(zero-seed)·랭킹 점수 × softmax(카테고리 가중치)로 재랭킹.
+                           watch_history=None, seed=None) -> dict:
+    """개인화 피드 한 페이지. 정렬용 (video_id, 가중치) 리스트를 유저별로 캐시한다.
 
-    유저별이라 글로벌 캐시를 쓰지 않는다(후보풀이 상한이라 요청당 계산이 가볍다). 검색 임베딩이
-    없는 후보(콜드스타트)는 랭킹 뒤에 최신순으로 덧붙여 신규 업로드도 노출되게 한다. 홈 피드는
-    seed가 없으므로 seed=None(zero-seed)으로 동일 쿼리 타워를 재사용한다.
+    캐시 hit(스크롤/페이지네이션): 추천 모델을 돌리지 않고 캐시된 점수/가중치 위에서 seed로
+    셔플해 해당 페이지만 잘라 직렬화한다. 캐시 miss(영상 클릭·가중치 변경으로 무효화됐거나
+    TTL 만료): 후보풀을 한 번 재랭킹해 전체 (id, 가중치)를 만들고 캐시한 뒤 페이지를 내려준다.
+    홈 피드는 seed-아이템이 없으므로 쿼리 타워는 zero-seed(seed=None)로 재사용한다 — 여기의
+    seed 인자는 검색 seed가 아니라 새로고침별 셔플 seed다.
+    """
+    scored_list = _personalized_cache.get(current_user.id)
+    if scored_list is None:
+        scored_list = _compute_personalized_ranking(session, current_user, recommender, watch_history)
+        _personalized_cache.set(current_user.id, scored_list)
+    return _serve_ranked_page(session, scored_list, page, seed)
+
+
+def _compute_personalized_ranking(session: Session, current_user, recommender,
+                                  watch_history=None) -> list[tuple[str, float]]:
+    """후보풀 → 쿼리(zero-seed)·랭킹 점수 × softmax(카테고리 가중치) = (video_id, 가중치) 리스트.
+
+    추천 모델 추론(torch)을 포함하는 비싼 경로 — 유저별로 캐시되어 추천 입력이 바뀔 때만 다시 돈다.
+    가중치(>0)는 _serve_ranked_page의 점수 비례 샘플링에 쓰인다. 검색 임베딩이 없는 후보
+    (콜드스타트)는 작은 가중치를 줘 대체로 아래쪽에 두되 가끔 노출되게 한다(신규 업로드 탐색).
     """
     pool = video_data.get_candidate_pool(session)
     pool_by_id = {v.id: v for v in pool}
@@ -117,12 +154,28 @@ def _get_personalized_feed(session: Session, page: int, current_user, recommende
     candidates = _build_candidates(session, pool, cat_idx)
     scored = recommender.rank(None, watch_history or [], user_base, weights, candidates)
 
-    ranked_ids = _rerank_ids(scored, pool, pool_by_id, cat_idx, mults)
+    return _rerank_scored(scored, pool, pool_by_id, cat_idx, mults)
 
-    total = len(ranked_ids)
+
+def _serve_ranked_page(session: Session, scored_list: list[tuple[str, float]], page: int,
+                       seed=None) -> dict:
+    """(video_id, 가중치) 리스트에서 한 페이지를 잘라 카드로 직렬화한다(캐시 hit/miss 공통).
+
+    seed가 있으면 점수 비례 가중 샘플링으로 순서를 정하고(새로고침마다 다른 피드), 없으면 점수
+    내림차순 그대로 쓴다. 캐시된 id가 그 사이 삭제됐을 수 있으므로 조회되지 않는 id는 건너뛴다
+    (total은 전체 길이 유지).
+    """
+    if seed is not None:
+        ordered_ids = _weighted_sample_order(scored_list, seed)
+    else:
+        ordered_ids = [vid for vid, _ in scored_list]
+
+    total = len(ordered_ids)
     offset = (page - 1) * FEED_PAGE_SIZE
-    page_ids = ranked_ids[offset:offset + FEED_PAGE_SIZE]
-    page_videos = [pool_by_id[vid] for vid in page_ids]
+    page_ids = ordered_ids[offset:offset + FEED_PAGE_SIZE]
+
+    videos_by_id = video_data.get_videos_by_ids(session, page_ids)
+    page_videos = [videos_by_id[vid] for vid in page_ids if vid in videos_by_id]
 
     channel_names, channel_avatars = video_data.get_channel_meta(
         session, {v.channel_id for v in page_videos}
@@ -134,83 +187,54 @@ def _get_personalized_feed(session: Session, page: int, current_user, recommende
     }
 
 
-def _rerank_ids(scored, pool, pool_by_id, cat_idx, mults) -> list[str]:
-    """랭킹 점수 × 카테고리 softmax 곱셈자로 정렬하고, 검색에서 빠진 후보를 최신순으로 덧붙인다."""
-    ranked = sorted(
-        scored,
-        key=lambda vs: vs[1] * mults[cat_idx.get(pool_by_id[vs[0]].category_id, _UNCLASSIFIED_INDEX)],
-        reverse=True,
-    )
-    ranked_ids = [vid for vid, _ in ranked]
-    scored_set = set(ranked_ids)
-    leftover = [v.id for v in pool if v.id not in scored_set]
-    return ranked_ids + leftover
+def _weighted_sample_order(scored_list: list[tuple[str, float]], seed) -> list[str]:
+    """점수 비례 가중치로 seed-결정적 순열을 만든다(Efraimidis–Spirakis 가중 샘플링).
 
-
-def get_related_videos(session: Session, video_id: str, current_user=None, watch_history=None) -> dict:
-    """플레이어 "관련 영상": 현재 영상을 seed로 한 seed-기반 검색 결과(FeedOut 형태).
-
-    추천 모델이 있으면 쿼리 타워(seed=현재 영상)로 후보를 재랭킹하고, 없으면 같은 카테고리
-    최신순으로 폴백한다. seed 영상 자신은 항상 제외한다. 비로그인은 균등 가중치 + 빈 user_base로
-    seed 신호만 사용한다. 동기 함수 — 웹 계층이 스레드풀에서 호출한다.
+    각 항목 key = u^(1/w) (u~Uniform(0,1)) → key 내림차순이 가중 무작위 순열. 로그로 계산해
+    수치 안정화: key' = ln(u)/w (ln u < 0, w 클수록 0에 가까워 상위). 같은 seed면 같은 순서라
+    무한스크롤이 일관되고, seed가 바뀌면(새로고침) 순서가 바뀐다. 가중치 큰 영상이 위로 갈
+    확률이 높지만 낮은 영상도 가끔 올라온다(탐색).
     """
-    seed_video = video_data.get_video_by_id(session, video_id)
-    if seed_video is None:
-        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-
-    recommender = get_recommender()
-    if not recommender.available():
-        return _related_recency_fallback(session, seed_video)
-
-    cat_idx = category_data.category_index_by_id(session)
-    pool = [v for v in video_data.get_candidate_pool(session) if v.id != video_id]
-    pool_by_id = {v.id: v for v in pool}
-
-    if current_user is not None:
-        weights = recommend_service.get_user_weights(session, current_user.id)
-        user_base = recommend_service.build_user_base_feats(session, current_user.id)
-    else:
-        weights = [rec_config.WEIGHT_DEFAULT] * rec_config.ACTIVE_CATEGORY_COUNT
-        user_base = [0.0] * rec_config.USER_BASE_FEATURE_DIM
-    mults = recommend_service.softmax_category_multipliers(weights)
-
-    seed = {
-        "video_id": seed_video.id,
-        "channel_id": seed_video.channel_id,
-        "category_index": cat_idx.get(seed_video.category_id, _UNCLASSIFIED_INDEX),
-        "view_count": seed_video.view_count,
-        "like_count": video_data.get_like_counts(session, [seed_video.id]).get(seed_video.id, 0),
-    }
-    candidates = _build_candidates(session, pool, cat_idx)
-    scored = recommender.rank(seed, watch_history or [], user_base, weights, candidates)
-    if not scored:
-        return _related_recency_fallback(session, seed_video)
-
-    ranked_ids = _rerank_ids(scored, pool, pool_by_id, cat_idx, mults)[:FEED_PAGE_SIZE]
-    page_videos = [pool_by_id[vid] for vid in ranked_ids]
-    channel_names, channel_avatars = video_data.get_channel_meta(
-        session, {v.channel_id for v in page_videos}
-    )
-    return {
-        "videos": _serialize_video_cards(page_videos, channel_names, channel_avatars),
-        "total": len(page_videos),
-        "page": 1,
-    }
+    rng = random.Random(seed)
+    keyed: list[tuple[float, str]] = []
+    for vid, w in scored_list:
+        w = w if w > 0 else 1e-9
+        u = rng.random()
+        key = math.log(u) / w if u > 0.0 else float("-inf")
+        keyed.append((key, vid))
+    keyed.sort(key=lambda kv: kv[0], reverse=True)
+    return [vid for _, vid in keyed]
 
 
-def _related_recency_fallback(session: Session, seed_video) -> dict:
-    """관련 영상 폴백 — 같은 카테고리 최신순(추천 모델 부재/검색 결과 없음)."""
-    videos = video_data.get_related_videos_by_category(
-        session, seed_video.category_id, seed_video.id, limit=FEED_PAGE_SIZE
-    )
-    channel_names, channel_avatars = video_data.get_channel_meta(
-        session, {v.channel_id for v in videos}
-    )
-    return {
-        "videos": _serialize_video_cards(videos, channel_names, channel_avatars),
-        "total": len(videos),
-        "page": 1,
-    }
+def has_cached_personalized_feed(user_id: str) -> bool:
+    """유저의 개인화 피드 정렬 결과가 캐시돼 있는지(웹 계층이 시청기록 Mongo 조회를 건너뛰는 판단용)."""
+    return _personalized_cache.get(user_id) is not None
+
+
+def invalidate_personalized_feed(user_id: str) -> None:
+    """유저의 개인화 피드 캐시를 비워 다음 /videos 요청에서 추천을 재계산하게 한다.
+
+    추천 입력이 바뀔 때 호출한다 — 영상 클릭(시청 기록 기록) · 카테고리 가중치 변경.
+    """
+    _personalized_cache.invalidate(user_id)
+
+
+def _rerank_scored(scored, pool, pool_by_id, cat_idx, mults) -> list[tuple[str, float]]:
+    """랭킹 점수 × 카테고리 softmax 곱셈자 = (video_id, 가중치) 리스트(점수 내림차순).
+
+    검색에서 빠진 후보(콜드스타트)는 최저 가중치의 일부(_COLD_START_WEIGHT_RATIO)를 줘 뒤에
+    덧붙인다 — 점수 순서 폴백에선 맨 아래, 샘플링에선 가끔만 위로 올라온다(신규 업로드 탐색).
+    """
+    weighted = [
+        (vid, s * mults[cat_idx.get(pool_by_id[vid].category_id, _UNCLASSIFIED_INDEX)])
+        for vid, s in scored
+    ]
+    weighted.sort(key=lambda vs: vs[1], reverse=True)
+    scored_set = {vid for vid, _ in weighted}
+
+    baseline = weighted[-1][1] * _COLD_START_WEIGHT_RATIO if weighted else 1.0
+    leftover = [(v.id, baseline) for v in pool if v.id not in scored_set]
+    return weighted + leftover
 
 
 def get_playback_data(session: Session, video_id: str, current_user) -> dict:
@@ -310,10 +334,14 @@ async def record_watch_history(user_id: str, video_id: str, channel_id: str | No
 
     추천 학습/서빙용 영상 메타(채널/카테고리/길이)도 함께 기록한다 — 재생 데이터에 이미 있어
     추가 쿼리가 없다. 시청 시퀀스의 seed 후보·candidate 피처 원천이 된다.
+
+    영상 클릭은 개인화 피드의 입력(past-watch 시퀀스)을 바꾸므로, 이 유저의 캐시된 추천을
+    무효화해 다음 홈 피드 요청에서 새 시청기록으로 재계산되게 한다(페이지네이션은 캐시 유지).
     """
     await watch_history_data.upsert_watch_history(
         user_id, video_id, channel_id=channel_id, category_id=category_id, duration_sec=duration_sec
     )
+    invalidate_personalized_feed(user_id)
 
 
 async def save_watch_progress(user_id: str, video_id: str, position_sec: int) -> None:
@@ -430,7 +458,10 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
     await delete_video_storage(session, video)
 
     # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
+    # 개인화 캐시는 id 리스트라 _serve_ranked_page가 삭제된 id를 건너뛰지만, 페이지가 한 칸씩
+    # 비는 걸 막으려 전체를 비운다(삭제는 드물다).
     _feed_cache.clear()
+    _personalized_cache.clear()
 
 
 async def delete_video_storage(session: Session, video) -> None:

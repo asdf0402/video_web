@@ -26,9 +26,13 @@ async def _recent_history(current_user):
     """로그인 유저의 최근 시청기록(개인화 쿼리 타워 입력)을 Mongo에서 await로 조회한다.
 
     추천 모델이 없으면(최신순 폴백) 시청기록이 쓰이지 않으므로 Mongo 접근을 건너뛴다.
+    또 정렬 결과가 캐시되면(스크롤/페이지네이션) 재계산하지 않으니 시청기록도 필요 없어
+    건너뛴다 — 캐시는 영상 클릭/가중치 변경 때만 무효화된다.
     video_service.get_recommender를 통해 판단해 테스트의 monkeypatch와 동일한 싱글턴을 본다.
     """
     if current_user is None or not video_service.get_recommender().available():
+        return None
+    if video_service.has_cached_personalized_feed(current_user.id):
         return None
     return await watch_history_data.get_recent_history(
         current_user.id, limit=rec_config.MAX_WATCH_HISTORY
@@ -39,26 +43,17 @@ async def _recent_history(current_user):
 async def get_videos(
     session: SessionDep,
     page: int = 1,
+    seed: str | None = None,
     current_user=Depends(auth.get_current_user_optional),
 ):
     # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
     # 스레드풀로 오프로드한다. 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순(서비스가 분기).
+    # 정렬 결과가 캐시돼 있으면(페이지네이션) 재계산하지 않으므로 시청기록 조회도 건너뛴다.
+    # seed는 개인화 피드의 새로고침별 셔플용 — 프런트가 첫 로드 때 정해 같은 세션의 모든
+    # 페이지 요청에 동일하게 보낸다(무한스크롤 일관성). 새로고침하면 새 seed가 와 순서가 바뀐다.
     watch_history = await _recent_history(current_user)
     return await run_in_threadpool(
-        video_service.get_videos_feed, session, page, current_user, watch_history
-    )
-
-
-@router.get("/video/{video_id}/related", response_model=FeedOut)
-async def get_related(
-    video_id: str,
-    session: SessionDep,
-    current_user=Depends(auth.get_current_user_optional),
-):
-    # seed = 현재 영상. 로그인 시 시청기록을 쿼리 타워에 함께 넣고, 동기 작업은 스레드풀로.
-    watch_history = await _recent_history(current_user)
-    return await run_in_threadpool(
-        video_service.get_related_videos, session, video_id, current_user, watch_history
+        video_service.get_videos_feed, session, page, current_user, watch_history, seed
     )
 
 

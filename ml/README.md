@@ -45,8 +45,9 @@ meta.json  two_tower.pt  ranking_model.pt  item_embeddings.pt  item_ids.json
 video_vocab.json  channel_vocab.json
 ```
 
-홈 피드는 seed 없이(zero-seed) 쿼리 타워를 재사용하고, 플레이어의 "관련 영상"
-(`GET /video/{id}/related`)은 현재 영상을 seed로 넣어 같은 타워로 검색한다.
+홈 피드는 seed 없이(zero-seed) 쿼리 타워로 검색한다. 쿼리 타워에는 seed 슬롯이 남아 있어
+(학습됨) 현재 영상을 seed로 넣어 검색하는 것도 가능하지만, 웹 앱은 현재 zero-seed 홈 피드만
+서빙한다(플레이어 "관련 영상" 엔드포인트는 없다).
 
 - 서빙은 `meta.json.category_order`가 현재 `recommender/config.py`의 `DEFAULT_CATEGORIES`와
   **동일한지 검증**한다. 다르면(카테고리 추가/순서 변경) 로드를 거부하고 최신순 피드로 폴백한다.

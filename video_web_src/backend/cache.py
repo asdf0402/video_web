@@ -24,6 +24,11 @@ class TTLCache:
         with self._lock:
             self._store[key] = (time.monotonic(), value)
 
+    def invalidate(self, key: Any) -> None:
+        """단일 키만 무효화한다(없으면 no-op). 유저별 캐시에서 한 유저만 비울 때 쓴다."""
+        with self._lock:
+            self._store.pop(key, None)
+
     def clear(self) -> None:
         with self._lock:
             self._store.clear()

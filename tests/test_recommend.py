@@ -171,6 +171,92 @@ def test_personalized_feed_applies_category_multiplier(auth_client, db_session, 
     assert set(ids) == {v_game.id, v_music.id}
 
 
+def test_personalized_feed_cached_until_invalidated(auth_client, db_session, monkeypatch):
+    # 개인화 피드는 정렬 결과가 유저별로 캐시된다. 페이지를 내려도(스크롤/페이지네이션) 추천
+    # 모델을 다시 돌리지 않고, 영상 클릭(시청 기록)·가중치 변경으로 무효화될 때만 재계산한다.
+    client, username = auth_client
+    category_data.seed_categories(db_session)
+    cat = db_session.exec(select(Category)).first()
+    _seed_video(db_session, owner_id="o1", category=cat)
+    _seed_video(db_session, owner_id="o2", category=cat)
+
+    calls = {"rank": 0}
+
+    class _CountingStub:
+        def available(self):
+            return True
+
+        def rank(self, seed, watch_history, user_base, weights, candidates):
+            calls["rank"] += 1
+            return [(c["video_id"], 1.0) for c in candidates]
+
+    monkeypatch.setattr(video_service, "get_recommender", lambda: _CountingStub())
+    from video_web_src.backend.services import video as vs
+    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    from video_web_src.backend.data import watch_history as wh_data
+
+    async def _empty_history(*a, **k):
+        return []
+    monkeypatch.setattr(wh_data, "get_recent_history", _empty_history)
+
+    # 첫 요청: 캐시 miss → 1회 계산.
+    assert client.get("/videos").status_code == 200
+    assert calls["rank"] == 1
+    # 같은 페이지 재요청·다음 페이지(스크롤): 캐시 hit → 추가 계산 없음.
+    client.get("/videos")
+    client.get("/videos?page=2")
+    assert calls["rank"] == 1
+    # 영상 클릭(시청 기록)으로 무효화 → 다음 요청에서 재계산.
+    video_service.invalidate_personalized_feed(username)
+    client.get("/videos")
+    assert calls["rank"] == 2
+    # 카테고리 가중치 변경도 무효화 → 재계산.
+    assert client.put("/me/category-weights", json={"weights": [5] * N}).status_code == 200
+    client.get("/videos")
+    assert calls["rank"] == 3
+
+
+def test_personalized_feed_seed_shuffle(auth_client, db_session, monkeypatch):
+    # seed로 점수 비례 샘플링: 같은 seed면 순서 일관(무한스크롤), 다른 seed면 순서가 바뀐다.
+    # 모델은 한 번만 돌고(캐시), 셔플만 매 요청 수행한다.
+    client, username = auth_client
+    category_data.seed_categories(db_session)
+    cat = db_session.exec(select(Category)).first()
+    vids = {_seed_video(db_session, owner_id=f"o{i}", category=cat).id for i in range(8)}
+
+    calls = {"rank": 0}
+
+    class _Stub:
+        def available(self):
+            return True
+
+        def rank(self, seed, watch_history, user_base, weights, candidates):
+            calls["rank"] += 1
+            return [(c["video_id"], float(i + 1)) for i, c in enumerate(candidates)]
+
+    monkeypatch.setattr(video_service, "get_recommender", lambda: _Stub())
+    from video_web_src.backend.services import video as vs
+    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    from video_web_src.backend.data import watch_history as wh_data
+
+    async def _empty_history(*a, **k):
+        return []
+    monkeypatch.setattr(wh_data, "get_recent_history", _empty_history)
+
+    def ids_for(seed):
+        return [v["id"] for v in client.get(f"/videos?seed={seed}").json()["videos"]]
+
+    # 같은 seed → 같은 순서(무한스크롤 일관성).
+    assert ids_for("alpha") == ids_for("alpha")
+    # 모든 영상이 빠짐없이 포함(중복/누락 없음).
+    assert set(ids_for("alpha")) == vids
+    # 여러 seed 중 최소 둘은 순서가 다르다(셔플 동작).
+    orders = {tuple(ids_for(s)) for s in ["a", "b", "c", "d", "e"]}
+    assert len(orders) > 1
+    # 점수 계산(rank)은 캐시되어 한 번만 — 셔플은 모델 재호출 없이 이뤄진다.
+    assert calls["rank"] == 1
+
+
 def test_feed_falls_back_to_recency_without_model(auth_client, db_session, monkeypatch):
     # 모델 산출물이 없으면(_NullRecommender) 로그인 유저도 최신순 피드를 받는다.
     client, username = auth_client
@@ -181,27 +267,3 @@ def test_feed_falls_back_to_recency_without_model(auth_client, db_session, monke
     v = _seed_video(db_session, owner_id="o3", category=cat)
     data = client.get("/videos").json()
     assert any(item["id"] == v.id for item in data["videos"])
-
-
-def test_related_falls_back_to_same_category(auth_client, db_session, monkeypatch):
-    # 추천 모델 부재 시 관련 영상은 같은 카테고리 최신순으로 폴백하고, seed 자신은 제외한다.
-    client, username = auth_client
-    category_data.seed_categories(db_session)
-    cats = {c.name: c for c in db_session.exec(select(Category)).all()}
-    music, game = cats["음악"], cats["게임"]
-    from video_web_src.backend.services import video as vs
-    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
-
-    seed = _seed_video(db_session, owner_id="o1", category=music)
-    same = _seed_video(db_session, owner_id="o2", category=music)
-    other = _seed_video(db_session, owner_id="o3", category=game)
-
-    data = client.get(f"/video/{seed.id}/related").json()
-    ids = {item["id"] for item in data["videos"]}
-    assert same.id in ids            # 같은 카테고리(음악)는 포함
-    assert seed.id not in ids        # seed 자신은 제외
-    assert other.id not in ids       # 다른 카테고리(게임)는 폴백에서 제외
-
-
-def test_related_404_for_missing_video(client):
-    assert client.get("/video/does-not-exist/related").status_code == 404

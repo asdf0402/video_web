@@ -123,6 +123,19 @@ def get_candidate_pool(session: Session, limit: int = 500) -> list[Video]:
     ).all()
 
 
+def get_videos_by_ids(session: Session, video_ids) -> dict[str, Video]:
+    """주어진 id들의 Video를 한 번에 조회해 id→Video dict로 반환한다(개인화 피드 페이지 조립용).
+
+    캐시된 정렬 결과(video_id 리스트)에서 한 페이지를 잘라 실제 행을 채울 때 쓴다. 그 사이
+    삭제된 id는 결과 dict에 없으므로 호출자가 건너뛴다.
+    """
+    video_ids = list(video_ids)
+    if not video_ids:
+        return {}
+    rows = session.exec(select(Video).where(col(Video.id).in_(video_ids))).all()
+    return {v.id: v for v in rows}
+
+
 def get_like_counts(session: Session, video_ids) -> dict[str, int]:
     """video_id → 좋아요 수(is_like=true) 집계. 추천 후보의 item 수치 피처에 쓰인다."""
     video_ids = list(video_ids)
@@ -134,22 +147,6 @@ def get_like_counts(session: Session, video_ids) -> dict[str, int]:
         .group_by(col(VideoLike.video_id))
     ).all()
     return {vid: count for vid, count in rows}
-
-
-def get_related_videos_by_category(session: Session, category_id: int, exclude_video_id: str,
-                                   limit: int = 12) -> list[Video]:
-    """같은 카테고리의 공개·ready 영상을 최신순으로(추천 모델 부재 시 관련영상 폴백)."""
-    return session.exec(
-        select(Video)
-        .where(
-            Video.category_id == category_id,
-            Video.visibility == "public",
-            Video.status == "ready",
-            Video.id != exclude_video_id,
-        )
-        .order_by(Video.uploaded_at.desc())
-        .limit(limit)
-    ).all()
 
 
 def delete_video_rows(session: Session, video: Video) -> None:
