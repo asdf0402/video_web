@@ -67,10 +67,12 @@ def test_upsert_without_position_sets_only_watched_at(patch_db):
     flt, update, upsert = coll.update_calls[0]
     assert flt == {"user_id": "u1", "video_id": "v1"}
     assert upsert is True
-    # 위치 미지정: watched_at만 갱신.
+    # 위치/메타 미지정: watched_at만 갱신.
     assert set(update["$set"]) == {"watched_at"}
-    # 최초 삽입 기본값: created_at + position_sec=0. 필터 키는 들어가지 않는다.
-    assert set(update["$setOnInsert"]) == {"created_at", "position_sec"}
+    # 최초 삽입 기본값: created_at + position_sec=0 + 추천 메타(미지정 시 기본값). 필터 키 제외.
+    assert set(update["$setOnInsert"]) == {
+        "created_at", "position_sec", "channel_id", "category_id", "duration_sec"
+    }
     assert update["$setOnInsert"]["position_sec"] == 0
     assert "user_id" not in update["$setOnInsert"]
     assert "video_id" not in update["$setOnInsert"]
@@ -83,8 +85,8 @@ def test_upsert_with_position_sets_position_and_not_in_oninsert(patch_db):
     _, update, _ = coll.update_calls[0]
     assert set(update["$set"]) == {"watched_at", "position_sec"}
     assert update["$set"]["position_sec"] == 120
-    # position이 $set에 갔으므로 $setOnInsert엔 created_at만 남는다.
-    assert set(update["$setOnInsert"]) == {"created_at"}
+    # position이 $set에 갔으므로 $setOnInsert엔 created_at + 추천 메타 기본값이 남는다.
+    assert set(update["$setOnInsert"]) == {"created_at", "channel_id", "category_id", "duration_sec"}
 
 
 # ── 읽기 ──────────────────────────────────────────────────
@@ -124,7 +126,10 @@ def test_get_recent_history_validates_and_drops_id(patch_db):
     assert [it["video_id"] for it in items] == ["v1", "v2"]
     # 모델 검증을 거쳐 _id는 빠지고 스키마 필드만 남는다.
     assert all("_id" not in it for it in items)
-    assert set(items[0]) == {"user_id", "video_id", "watched_at", "created_at", "position_sec"}
+    assert set(items[0]) == {
+        "user_id", "video_id", "watched_at", "created_at", "position_sec",
+        "channel_id", "category_id", "duration_sec",
+    }
     assert items[0]["position_sec"] == 30
 
 

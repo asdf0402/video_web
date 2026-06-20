@@ -396,4 +396,44 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') reportProgressBeacon();
 });
 
+// === 관련 영상(seed = 현재 영상) ===
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+const relatedList = document.getElementById('related-list');
+
+function relatedCard(v) {
+    const li = document.createElement('li');
+    li.className = 'related-card';
+    const thumb = v.thumbnail_url
+        ? `<img src="${esc(v.thumbnail_url)}" alt="${esc(v.title)}">`
+        : `<div class="related-thumb-placeholder" aria-hidden="true"></div>`;
+    li.innerHTML = `
+        <a href="/video/${encodeURIComponent(v.id)}">
+            <figure class="related-thumb">${thumb}</figure>
+            <div class="related-info">
+                <span class="related-title">${esc(v.title)}</span>
+                <span class="related-channel">${esc(v.channel_name)}</span>
+                <span class="related-views">${esc('조회수 ' + (Number(v.views) || 0).toLocaleString() + '회')}</span>
+            </div>
+        </a>`;
+    return li;
+}
+
+async function loadRelated() {
+    const id = decodeURIComponent(location.pathname.split('/')[2] ?? '');
+    if (!id) return;
+    try {
+        const res = await fetch(`/video/${encodeURIComponent(id)}/related`, {
+            headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        relatedList.innerHTML = '';
+        (data.videos || []).forEach((v) => relatedList.appendChild(relatedCard(v)));
+    } catch (err) {
+        console.error(err);
+    }
+}
+
 loadVideo();
+loadRelated();

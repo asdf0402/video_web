@@ -1,45 +1,10 @@
 from sqlmodel import Session, select
 
+from ..recommender.config import DEFAULT_CATEGORIES, DEFAULT_CATEGORY
 from .tables.category import Category
 
-# 추천 시스템용 기본 카테고리 시드 목록.
-# 1차 활성화는 상위 15개(실카테고리 14 + "미분류")만 사용하고,
-# 나머지 15개는 영상이 충분히 쌓이면 주석을 해제해 점진적으로 연다.
-# (카테고리당 영상이 너무 적으면 추천 품질이 떨어지므로 단계적으로 확장한다.)
-DEFAULT_CATEGORIES = [
-    # --- 1차 활성화 (15개) ---
-    "엔터테인먼트",
-    "음악",
-    "게임",
-    "스포츠",
-    "교육",
-    "과학/기술",
-    "음식/요리",
-    "여행/아웃도어",
-    "패션/뷰티",
-    "영화/애니",
-    "코미디",
-    "뉴스/시사",
-    "자동차",
-    "반려동물",
-    "미분류",  # 업로드 기본값 — 항상 활성 상태로 유지한다.
-    # --- 2차 확장 (영상이 쌓이면 주석 해제) ---
-    # "건강/운동",
-    # "경제/금융",
-    # "브이로그",
-    # "아이/육아",
-    # "DIY/공예",
-    # "역사/문화",
-    # "예술/사진",
-    # "댄스",
-    # "ASMR/힐링",
-    # "웹툰/만화",
-    # "비즈니스/창업",
-    # "환경/자연",
-    # "종교/철학",
-    # "독서/교양",
-    # "취미/수집",
-]
+# DEFAULT_CATEGORIES(=가중치 벡터의 정규 순서)는 recommender.config가 단일 소스다.
+# 학습(ml/)·서빙·시드가 같은 순서를 공유하도록 여기서는 import만 한다.
 
 
 def seed_categories(session: Session) -> int:
@@ -57,10 +22,22 @@ def seed_categories(session: Session) -> int:
     return len(new_names)
 
 
-def get_or_create_default_category(session: Session, name: str = "미분류") -> Category:
+def get_or_create_default_category(session: Session, name: str = DEFAULT_CATEGORY) -> Category:
     category = session.exec(select(Category).where(Category.name == name)).first()
     if category is None:
         category = Category(name=name)
         session.add(category)
         session.flush()
     return category
+
+
+def category_index_by_id(session: Session) -> dict[int, int]:
+    """Category.id → 정규 인덱스(DEFAULT_CATEGORIES 내 위치) 매핑.
+
+    Category.id는 시드 순서(autoincrement)라 우연히 인덱스와 같을 수 있으나 의존하지 않고
+    이름으로 매핑한다. 미지/2차 카테고리는 '미분류' 인덱스로 보낸다.
+    """
+    name_to_idx = {name: i for i, name in enumerate(DEFAULT_CATEGORIES)}
+    unclassified = name_to_idx[DEFAULT_CATEGORY]
+    rows = session.exec(select(Category.id, Category.name)).all()
+    return {cid: name_to_idx.get(name, unclassified) for cid, name in rows}

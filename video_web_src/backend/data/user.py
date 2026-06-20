@@ -15,7 +15,7 @@ from .database_init.mongodb import get_database
 from .tables.channel import Channel
 from .tables.playlist import Playlist
 from .tables.playlist_video import PlaylistVideo
-from .tables.recommend import CategoryWeight, RecommendProfile
+from .tables.recommend import RecommendProfile
 from .tables.refresh_token import RefreshToken
 from .tables.subscription import Subscription
 from .tables.user import User
@@ -100,8 +100,7 @@ def delete_user_rows(session: Session, user: User) -> None:
         playlist_ids = select(Playlist.id).where(Playlist.user_id == user_id)
         session.execute(delete(PlaylistVideo).where(col(PlaylistVideo.playlist_id).in_(playlist_ids)))
         session.execute(delete(Playlist).where(Playlist.user_id == user_id))
-        profile_ids = select(RecommendProfile.id).where(RecommendProfile.user_id == user_id)
-        session.execute(delete(CategoryWeight).where(col(CategoryWeight.profile_id).in_(profile_ids)))
+        # 추천 프로필(가중치는 RecommendProfile의 JSON 칼럼이라 별도 조인 정리 불필요).
         session.execute(delete(RecommendProfile).where(RecommendProfile.user_id == user_id))
 
         # 본인 채널: 들어오는 구독을 먼저 지우고 채널 행을 지운다(영상은 이미 정리됨).

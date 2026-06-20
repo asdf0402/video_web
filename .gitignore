@@ -37,3 +37,5 @@ Thumbs.db
 .claude/
 
 todolist.md
+# 추천 모델 학습 산출물(state_dict/임베딩) — 서비스에 배포 시 별도 전달
+ml/artifacts/

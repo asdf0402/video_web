@@ -155,3 +155,16 @@ class HistoryItemOut(BaseModel):
 
 class HistoryListOut(BaseModel):
     history: list[HistoryItemOut]
+
+
+# ── 추천 카테고리 가중치 ─────────────────────────────────────
+class CategoryWeightItem(BaseModel):
+    category_index: int
+    category_name: str
+    weight: int
+
+
+class CategoryWeightsOut(BaseModel):
+    weights: list[int]                       # 정규 순서(DEFAULT_CATEGORIES)의 15-int 벡터
+    categories: list[CategoryWeightItem]     # 슬라이더 렌더용 (이름+값)
+    temperature: float                       # 재랭킹 softmax 온도 T

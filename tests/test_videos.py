@@ -187,14 +187,15 @@ def test_playback_includes_resume_position(auth_client, db_session, patch_extern
 
 def test_playback_records_watch_history_for_logged_in(auth_client, db_session, patch_external, monkeypatch):
     calls = []
-    async def _capture(user_id, video_id, position_sec=None):
-        calls.append((user_id, video_id, position_sec))
+    async def _capture(user_id, video_id, position_sec=None, channel_id=None,
+                       category_id=None, duration_sec=None):
+        calls.append((user_id, video_id, position_sec, channel_id, category_id))
     monkeypatch.setattr(watch_history_data, "upsert_watch_history", _capture)
     client, username = auth_client
-    _, video = _seed_video(db_session, owner_id=username, status="ready")
+    channel, video = _seed_video(db_session, owner_id=username, status="ready")
     assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
-    # 로드 시 background task가 위치 없이("봤다"만) 기록한다.
-    assert calls == [(username, video.id, None)]
+    # 로드 시 background task가 위치 없이("봤다"만) + 추천 메타(채널/카테고리)를 기록한다.
+    assert calls == [(username, video.id, None, channel.id, video.category_id)]
 
 
 def test_playback_no_history_for_anonymous(client: TestClient, db_session, patch_external, monkeypatch):

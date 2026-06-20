@@ -74,6 +74,17 @@
                     <div class="acc-sub">화질, 속도, 자동 재생</div>
                 </div>
             </button>
+            <button class="section-nav-item" data-target="recommend">
+                <div class="acc-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="12 2 15 9 22 9 16 14 18 21 12 17 6 21 8 14 2 9 9 9 12 2"/>
+                    </svg>
+                </div>
+                <div class="acc-label-wrap">
+                    <div class="acc-label">추천</div>
+                    <div class="acc-sub">카테고리별 추천 가중치</div>
+                </div>
+            </button>
             <button class="section-nav-item" data-target="privacy">
                 <div class="acc-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -210,6 +221,32 @@
                             <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2H3v16h5v4l4-4h5l4-4V2zM11 11V7M15 11V7"/></svg></div>
                             <div class="row-body"><div class="row-label">자막 자동 표시</div></div>
                             <label class="toggle"><input type="checkbox" data-toggle-key="subtitle"><span class="toggle-track"></span></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 추천 -->
+            <div class="acc-card" data-section="recommend">
+                <button class="acc-trigger" aria-expanded="false">
+                    <div class="acc-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 15 9 22 9 16 14 18 21 12 17 6 21 8 14 2 9 9 9 12 2"/>
+                        </svg>
+                    </div>
+                    <div class="acc-label-wrap">
+                        <div class="acc-label">추천</div>
+                        <div class="acc-sub">카테고리별 추천 가중치</div>
+                    </div>
+                    <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+                <div class="acc-body">
+                    <div class="acc-inner">
+                        <p class="weights-help">카테고리별로 0~10 가중치를 정하면 홈 피드 추천에 반영됩니다. (값이 높을수록 더 자주 추천)</p>
+                        <div id="recommend-weights" class="weights-panel"></div>
+                        <div class="weights-actions">
+                            <button id="save-weights" class="weights-save-btn" data-action="save-weights">저장</button>
+                            <span id="weights-status" class="weights-status"></span>
                         </div>
                     </div>
                 </div>

@@ -66,6 +66,26 @@ def get_channel_videos_page(session: Session, channel_id: str, page: int = 1, pa
     return videos, total
 
 
+def get_channel_meta(session: Session, channel_ids) -> tuple[dict[str, str], dict[str, str | None]]:
+    """채널명·아바타를 Channel⨝User 단일 JOIN으로 한 번에 가져온다(N+1 제거).
+
+    owner_id는 unique FK라 JOIN이 가볍다. 홈 피드(최신순/개인화) 양쪽이 공유한다.
+    """
+    channel_names: dict[str, str] = {}
+    channel_avatars: dict[str, str | None] = {}
+    channel_ids = list(channel_ids)
+    if channel_ids:
+        rows = session.exec(
+            select(Channel.id, User.name, User.avatar_url)
+            .join(User, col(Channel.owner_id) == col(User.id))
+            .where(col(Channel.id).in_(channel_ids))
+        ).all()
+        for ch_id, name, avatar in rows:
+            channel_names[ch_id] = name
+            channel_avatars[ch_id] = avatar
+    return channel_names, channel_avatars
+
+
 def get_channel_video_ids(session: Session, channel_id: str) -> list[str]:
     """한 채널의 전체 영상 id 목록(상태 무관 — 계정 탈퇴 시 전수 정리용)."""
     return session.exec(select(Video.id).where(Video.channel_id == channel_id)).all()
@@ -85,21 +105,51 @@ def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12)
         .offset(offset)
         .limit(page_size)
     ).all()
-    channel_ids = {v.channel_id for v in videos}
-    channel_names: dict[str, str] = {}
-    channel_avatars: dict[str, str | None] = {}
-    if channel_ids:
-        # Channel⨝User 단일 JOIN으로 채널명·아바타를 한 번에 가져온다(채널마다
-        # User를 개별 조회하던 N+1 제거). owner_id는 unique FK라 JOIN이 가볍다.
-        rows = session.exec(
-            select(Channel.id, User.name, User.avatar_url)
-            .join(User, col(Channel.owner_id) == col(User.id))
-            .where(col(Channel.id).in_(list(channel_ids)))
-        ).all()
-        for ch_id, name, avatar in rows:
-            channel_names[ch_id] = name
-            channel_avatars[ch_id] = avatar
+    channel_names, channel_avatars = get_channel_meta(session, {v.channel_id for v in videos})
     return videos, channel_names, channel_avatars, total
+
+
+def get_candidate_pool(session: Session, limit: int = 500) -> list[Video]:
+    """개인화 재랭킹용 후보풀 — 공개·ready 영상을 최신순으로 상한까지 가져온다.
+
+    추천 검색/랭킹 비용을 풀 크기로 한정한다. 검색 임베딩이 없는(학습 이후 업로드된)
+    영상도 여기 포함되어, 피드 서비스가 랭킹 뒤 최신순 잔여로 노출할 수 있다.
+    """
+    return session.exec(
+        select(Video)
+        .where(Video.visibility == "public", Video.status == "ready")
+        .order_by(Video.uploaded_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def get_like_counts(session: Session, video_ids) -> dict[str, int]:
+    """video_id → 좋아요 수(is_like=true) 집계. 추천 후보의 item 수치 피처에 쓰인다."""
+    video_ids = list(video_ids)
+    if not video_ids:
+        return {}
+    rows = session.exec(
+        select(VideoLike.video_id, func.count(VideoLike.id))
+        .where(col(VideoLike.video_id).in_(video_ids), col(VideoLike.is_like).is_(True))
+        .group_by(col(VideoLike.video_id))
+    ).all()
+    return {vid: count for vid, count in rows}
+
+
+def get_related_videos_by_category(session: Session, category_id: int, exclude_video_id: str,
+                                   limit: int = 12) -> list[Video]:
+    """같은 카테고리의 공개·ready 영상을 최신순으로(추천 모델 부재 시 관련영상 폴백)."""
+    return session.exec(
+        select(Video)
+        .where(
+            Video.category_id == category_id,
+            Video.visibility == "public",
+            Video.status == "ready",
+            Video.id != exclude_video_id,
+        )
+        .order_by(Video.uploaded_at.desc())
+        .limit(limit)
+    ).all()
 
 
 def delete_video_rows(session: Session, video: Video) -> None:
