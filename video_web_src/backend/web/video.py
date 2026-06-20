@@ -43,14 +43,17 @@ async def _recent_history(current_user):
 async def get_videos(
     session: SessionDep,
     page: int = 1,
+    seed: str | None = None,
     current_user=Depends(auth.get_current_user_optional),
 ):
     # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
     # 스레드풀로 오프로드한다. 로그인 + 추천 모델이 있으면 개인화, 아니면 최신순(서비스가 분기).
     # 정렬 결과가 캐시돼 있으면(페이지네이션) 재계산하지 않으므로 시청기록 조회도 건너뛴다.
+    # seed는 개인화 피드의 새로고침별 셔플용 — 프런트가 첫 로드 때 정해 같은 세션의 모든
+    # 페이지 요청에 동일하게 보낸다(무한스크롤 일관성). 새로고침하면 새 seed가 와 순서가 바뀐다.
     watch_history = await _recent_history(current_user)
     return await run_in_threadpool(
-        video_service.get_videos_feed, session, page, current_user, watch_history
+        video_service.get_videos_feed, session, page, current_user, watch_history, seed
     )
 
 

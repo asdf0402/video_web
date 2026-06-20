@@ -7,6 +7,11 @@ let currentPage = 1;
 let isLoading = false;
 let totalVideos = Infinity;
 
+// 새로고침마다 새로 생기는 피드 셔플 seed. 같은 페이지 로드(무한스크롤) 동안엔 고정이라
+// 페이지 경계가 일관되고, 새로고침하면 새 seed → 개인화 피드 순서가 바뀐다(백엔드가 점수
+// 비례 샘플링에 사용). 개인화 모델이 없으면 백엔드가 seed를 무시한다.
+const FEED_SEED = (window.crypto?.randomUUID?.() ?? String(Math.random())).slice(0, 16);
+
 const grid = document.querySelector('#video-grid');
 const scrollEndEl = document.querySelector('#scroll-end');
 
@@ -89,7 +94,7 @@ async function loadMore() {
     if (isLoading || grid.children.length >= totalVideos) return;
     isLoading = true;
     try {
-        const res = await fetch(`/videos?page=${currentPage}`);
+        const res = await fetch(`/videos?page=${currentPage}&seed=${encodeURIComponent(FEED_SEED)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.total !== undefined) totalVideos = data.total;

@@ -216,6 +216,47 @@ def test_personalized_feed_cached_until_invalidated(auth_client, db_session, mon
     assert calls["rank"] == 3
 
 
+def test_personalized_feed_seed_shuffle(auth_client, db_session, monkeypatch):
+    # seed로 점수 비례 샘플링: 같은 seed면 순서 일관(무한스크롤), 다른 seed면 순서가 바뀐다.
+    # 모델은 한 번만 돌고(캐시), 셔플만 매 요청 수행한다.
+    client, username = auth_client
+    category_data.seed_categories(db_session)
+    cat = db_session.exec(select(Category)).first()
+    vids = {_seed_video(db_session, owner_id=f"o{i}", category=cat).id for i in range(8)}
+
+    calls = {"rank": 0}
+
+    class _Stub:
+        def available(self):
+            return True
+
+        def rank(self, seed, watch_history, user_base, weights, candidates):
+            calls["rank"] += 1
+            return [(c["video_id"], float(i + 1)) for i, c in enumerate(candidates)]
+
+    monkeypatch.setattr(video_service, "get_recommender", lambda: _Stub())
+    from video_web_src.backend.services import video as vs
+    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    from video_web_src.backend.data import watch_history as wh_data
+
+    async def _empty_history(*a, **k):
+        return []
+    monkeypatch.setattr(wh_data, "get_recent_history", _empty_history)
+
+    def ids_for(seed):
+        return [v["id"] for v in client.get(f"/videos?seed={seed}").json()["videos"]]
+
+    # 같은 seed → 같은 순서(무한스크롤 일관성).
+    assert ids_for("alpha") == ids_for("alpha")
+    # 모든 영상이 빠짐없이 포함(중복/누락 없음).
+    assert set(ids_for("alpha")) == vids
+    # 여러 seed 중 최소 둘은 순서가 다르다(셔플 동작).
+    orders = {tuple(ids_for(s)) for s in ["a", "b", "c", "d", "e"]}
+    assert len(orders) > 1
+    # 점수 계산(rank)은 캐시되어 한 번만 — 셔플은 모델 재호출 없이 이뤄진다.
+    assert calls["rank"] == 1
+
+
 def test_feed_falls_back_to_recency_without_model(auth_client, db_session, monkeypatch):
     # 모델 산출물이 없으면(_NullRecommender) 로그인 유저도 최신순 피드를 받는다.
     client, username = auth_client
