@@ -47,10 +47,12 @@ app.router.lifespan_context = _noop_lifespan
 
 @pytest.fixture(autouse=True)
 def _clear_feed_cache():
-    # /videos 응답은 page 키로 프로세스 전역에 캐싱된다. 격리하지 않으면 한 테스트의
-    # 캐시가 다음 테스트로 새어 들어가므로(같은 page=1), 매 테스트 전에 비운다.
-    from video_web_src.backend.services.video import _feed_cache
+    # /videos 응답은 프로세스 전역에 캐싱된다(글로벌 최신순=page 키, 개인화=user_id 키).
+    # 격리하지 않으면 한 테스트의 캐시가 다음 테스트로 새어 들어가므로(같은 page=1 또는
+    # 같은 기본 사용자), 매 테스트 전에 둘 다 비운다.
+    from video_web_src.backend.services.video import _feed_cache, _personalized_cache
     _feed_cache.clear()
+    _personalized_cache.clear()
     yield
 
 

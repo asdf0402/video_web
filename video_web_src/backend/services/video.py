@@ -31,6 +31,15 @@ _UNCLASSIFIED_INDEX = rec_config.DEFAULT_CATEGORIES.index(rec_config.DEFAULT_CAT
 # 캐시된 URL이 만료될 일은 없다. 새 업로드는 최대 TTL 뒤 자연 반영된다.
 _feed_cache = TTLCache(ttl_seconds=30)
 
+# 개인화 피드는 "정렬된 video_id 리스트"를 유저별로 캐시한다(키=user_id, 값=ranked_ids).
+# 페이지를 내릴 때(스크롤/페이지네이션)는 이 캐시에서 슬라이스만 하고 추천 모델을 다시
+# 돌리지 않는다 — 점수 순서대로 그대로 내려준다. 추천을 재계산하는 건 추천 입력이 바뀔
+# 때뿐이다: 영상 클릭(시청 기록) · 카테고리 가중치 변경 → invalidate_personalized_feed로
+# 해당 유저 캐시만 비운다. 값이 id 리스트뿐이라 presigned URL 만료와 무관하다(페이지를
+# 조립할 때마다 새로 서명한다). TTL은 클릭이 한동안 없어도 신규 업로드가 결국 반영되게
+# 하는 안전망이다.
+_personalized_cache = TTLCache(ttl_seconds=600)
+
 
 def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -> list[dict]:
     """영상 목록을 홈 피드 카드 dict(VideoCardOut 형태)로 직렬화한다(최신순/개인화 공통)."""
@@ -100,11 +109,26 @@ def _get_recency_feed(session: Session, page: int) -> dict:
 
 def _get_personalized_feed(session: Session, page: int, current_user, recommender,
                            watch_history=None) -> dict:
-    """개인화 피드: 후보풀 → 쿼리(zero-seed)·랭킹 점수 × softmax(카테고리 가중치)로 재랭킹.
+    """개인화 피드 한 페이지. 정렬 결과(ranked_ids)는 유저별로 캐시한다.
 
-    유저별이라 글로벌 캐시를 쓰지 않는다(후보풀이 상한이라 요청당 계산이 가볍다). 검색 임베딩이
-    없는 후보(콜드스타트)는 랭킹 뒤에 최신순으로 덧붙여 신규 업로드도 노출되게 한다. 홈 피드는
-    seed가 없으므로 seed=None(zero-seed)으로 동일 쿼리 타워를 재사용한다.
+    캐시 hit(스크롤/페이지네이션): 추천 모델을 돌리지 않고 캐시된 점수 순서에서 해당 페이지만
+    잘라 직렬화한다. 캐시 miss(영상 클릭·가중치 변경으로 무효화됐거나 TTL 만료): 후보풀을 한 번
+    재랭킹해 전체 순서를 만들고 캐시한 뒤 페이지를 내려준다. 홈 피드는 seed가 없으므로
+    seed=None(zero-seed)으로 동일 쿼리 타워를 재사용한다.
+    """
+    ranked_ids = _personalized_cache.get(current_user.id)
+    if ranked_ids is None:
+        ranked_ids = _compute_personalized_ranking(session, current_user, recommender, watch_history)
+        _personalized_cache.set(current_user.id, ranked_ids)
+    return _serve_ranked_page(session, ranked_ids, page)
+
+
+def _compute_personalized_ranking(session: Session, current_user, recommender,
+                                  watch_history=None) -> list[str]:
+    """후보풀 → 쿼리(zero-seed)·랭킹 점수 × softmax(카테고리 가중치)로 정렬한 전체 video_id 리스트.
+
+    추천 모델 추론(torch)을 포함하는 비싼 경로 — 유저별로 캐시되어 추천 입력이 바뀔 때만 다시 돈다.
+    검색 임베딩이 없는 후보(콜드스타트)는 랭킹 뒤에 최신순으로 덧붙여 신규 업로드도 노출되게 한다.
     """
     pool = video_data.get_candidate_pool(session)
     pool_by_id = {v.id: v for v in pool}
@@ -117,12 +141,20 @@ def _get_personalized_feed(session: Session, page: int, current_user, recommende
     candidates = _build_candidates(session, pool, cat_idx)
     scored = recommender.rank(None, watch_history or [], user_base, weights, candidates)
 
-    ranked_ids = _rerank_ids(scored, pool, pool_by_id, cat_idx, mults)
+    return _rerank_ids(scored, pool, pool_by_id, cat_idx, mults)
 
+
+def _serve_ranked_page(session: Session, ranked_ids: list[str], page: int) -> dict:
+    """정렬된 video_id 리스트에서 한 페이지를 잘라 카드로 직렬화한다(캐시 hit/miss 공통).
+
+    캐시된 id가 그 사이 삭제됐을 수 있으므로, 조회되지 않는 id는 건너뛴다(total은 전체 길이 유지).
+    """
     total = len(ranked_ids)
     offset = (page - 1) * FEED_PAGE_SIZE
     page_ids = ranked_ids[offset:offset + FEED_PAGE_SIZE]
-    page_videos = [pool_by_id[vid] for vid in page_ids]
+
+    videos_by_id = video_data.get_videos_by_ids(session, page_ids)
+    page_videos = [videos_by_id[vid] for vid in page_ids if vid in videos_by_id]
 
     channel_names, channel_avatars = video_data.get_channel_meta(
         session, {v.channel_id for v in page_videos}
@@ -132,6 +164,19 @@ def _get_personalized_feed(session: Session, page: int, current_user, recommende
         "total": total,
         "page": page,
     }
+
+
+def has_cached_personalized_feed(user_id: str) -> bool:
+    """유저의 개인화 피드 정렬 결과가 캐시돼 있는지(웹 계층이 시청기록 Mongo 조회를 건너뛰는 판단용)."""
+    return _personalized_cache.get(user_id) is not None
+
+
+def invalidate_personalized_feed(user_id: str) -> None:
+    """유저의 개인화 피드 캐시를 비워 다음 /videos 요청에서 추천을 재계산하게 한다.
+
+    추천 입력이 바뀔 때 호출한다 — 영상 클릭(시청 기록 기록) · 카테고리 가중치 변경.
+    """
+    _personalized_cache.invalidate(user_id)
 
 
 def _rerank_ids(scored, pool, pool_by_id, cat_idx, mults) -> list[str]:
@@ -310,10 +355,14 @@ async def record_watch_history(user_id: str, video_id: str, channel_id: str | No
 
     추천 학습/서빙용 영상 메타(채널/카테고리/길이)도 함께 기록한다 — 재생 데이터에 이미 있어
     추가 쿼리가 없다. 시청 시퀀스의 seed 후보·candidate 피처 원천이 된다.
+
+    영상 클릭은 개인화 피드의 입력(past-watch 시퀀스)을 바꾸므로, 이 유저의 캐시된 추천을
+    무효화해 다음 홈 피드 요청에서 새 시청기록으로 재계산되게 한다(페이지네이션은 캐시 유지).
     """
     await watch_history_data.upsert_watch_history(
         user_id, video_id, channel_id=channel_id, category_id=category_id, duration_sec=duration_sec
     )
+    invalidate_personalized_feed(user_id)
 
 
 async def save_watch_progress(user_id: str, video_id: str, position_sec: int) -> None:
@@ -430,7 +479,10 @@ async def delete_video_owned(session: Session, video_id: str, current_user):
     await delete_video_storage(session, video)
 
     # 삭제된 영상이 캐시된 피드에 깨진 썸네일 카드로 남지 않도록 즉시 무효화한다.
+    # 개인화 캐시는 id 리스트라 _serve_ranked_page가 삭제된 id를 건너뛰지만, 페이지가 한 칸씩
+    # 비는 걸 막으려 전체를 비운다(삭제는 드물다).
     _feed_cache.clear()
+    _personalized_cache.clear()
 
 
 async def delete_video_storage(session: Session, video) -> None:

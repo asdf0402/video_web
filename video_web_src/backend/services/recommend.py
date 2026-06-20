@@ -50,7 +50,12 @@ def get_user_weights(session: Session, user_id: str) -> list[int]:
 
 def update_user_weights(session: Session, user_id: str, weights: list[int]) -> list[int]:
     _validate_weights(weights)
-    return recommend_data.set_weights(session, user_id, weights).weights
+    updated = recommend_data.set_weights(session, user_id, weights).weights
+    # 가중치는 개인화 피드의 입력(카테고리 곱셈자)이므로, 바뀌면 캐시된 추천을 무효화해
+    # 다음 홈 피드 요청에서 새 가중치로 재계산되게 한다. 순환 import를 피해 지연 import.
+    from . import video as video_service
+    video_service.invalidate_personalized_feed(user_id)
+    return updated
 
 
 def _weights_payload(weights: list[int]) -> dict:
