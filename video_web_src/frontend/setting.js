@@ -366,7 +366,8 @@ async function saveCategoryWeights() {
     // category_index 순서로 정렬해 정규 순서 벡터를 만든다.
     const ordered = [...weightSliders].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
     const weights = ordered.map(s => parseInt(s.value, 10));
-    setWeightsStatus('저장 중…');
+    // PUT은 서버가 새 가중치로 추천을 재계산해 캐시에 채울 때까지 대기하므로, 그동안 안내 문구를 띄운다.
+    setWeightsStatus('영상을 사용자에 맞게 재조정하고 있어요…');
     try {
         const res = await fetch('/me/category-weights', {
             method: 'PUT',

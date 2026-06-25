@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from ..cache import TTLCache
+from ..data.database_init import postgresql_engine
 from ..data import (
     category as category_data,
     channel as channel_data,
@@ -39,15 +40,17 @@ _feed_cache = TTLCache(ttl_seconds=30)
 
 # 개인화 피드는 "(video_id, 샘플링 가중치) 리스트"를 유저별로 캐시한다(키=user_id).
 # 페이지를 내릴 때(스크롤/페이지네이션)는 이 캐시 위에서 가벼운 작업만 하고 추천 모델(torch)을
-# 다시 돌리지 않는다. 추천을 재계산하는 건 추천 입력이 바뀔 때뿐이다: 영상 클릭(시청 기록) ·
-# 카테고리 가중치 변경 → invalidate_personalized_feed로 해당 유저 캐시만 비운다. 값이 id+가중치
-# 뿐이라 presigned URL 만료와 무관하다(페이지를 조립할 때마다 새로 서명한다). TTL은 클릭이
-# 한동안 없어도 신규 업로드가 결국 반영되게 하는 안전망이다.
+# 다시 돌리지 않는다. 추천 입력이 바뀌면(영상 클릭(시청 기록) · 카테고리 가중치 변경)
+# refresh_personalized_feed로 해당 유저의 추천을 **재계산해 캐시를 새로 채운다(warm)** —
+# 캐시를 비우는 게 아니라. 그래서 다음 /videos 요청은 무거운 torch 계산 없이 캐시를 그대로
+# 빠르게 내려준다(영상 클릭은 background, 가중치 변경은 동기). 값이 id+가중치뿐이라 presigned
+# URL 만료와 무관하다(페이지를 조립할 때마다 새로 서명한다). TTL(18h)은 워밍이 한동안 없는
+# 비활동 유저에게도 신규 업로드가 결국 반영되게 하는 안전망이다.
 #
 # 새로고침마다 피드를 섞기 위해, 요청의 seed로 점수 비례 가중 샘플링(_weighted_sample_order)을
 # 적용한다 — 같은 seed면 같은 순서라 무한스크롤이 일관되고, 새 seed(새로고침)면 순서가 바뀐다.
 # 비싼 점수 계산은 캐시하고, 싼 셔플만 매 요청 수행한다.
-_personalized_cache = TTLCache(ttl_seconds=600)
+_personalized_cache = TTLCache(ttl_seconds=18 * 3600)
 
 
 def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -> list[dict]:
@@ -130,12 +133,12 @@ def _get_personalized_feed(session: Session, page: int, current_user, recommende
     """
     scored_list = _personalized_cache.get(current_user.id)
     if scored_list is None:
-        scored_list = _compute_personalized_ranking(session, current_user, recommender, watch_history)
+        scored_list = _compute_personalized_ranking(session, current_user.id, recommender, watch_history)
         _personalized_cache.set(current_user.id, scored_list)
     return _serve_ranked_page(session, scored_list, page, seed)
 
 
-def _compute_personalized_ranking(session: Session, current_user, recommender,
+def _compute_personalized_ranking(session: Session, user_id: str, recommender,
                                   watch_history=None) -> list[tuple[str, float]]:
     """후보풀 → 쿼리(zero-seed)·랭킹 점수 × softmax(카테고리 가중치) = (video_id, 가중치) 리스트.
 
@@ -147,9 +150,9 @@ def _compute_personalized_ranking(session: Session, current_user, recommender,
     pool_by_id = {v.id: v for v in pool}
     cat_idx = category_data.category_index_by_id(session)
 
-    weights = recommend_service.get_user_weights(session, current_user.id)
+    weights = recommend_service.get_user_weights(session, user_id)
     mults = recommend_service.softmax_category_multipliers(weights)
-    user_base = recommend_service.build_user_base_feats(session, current_user.id)
+    user_base = recommend_service.build_user_base_feats(session, user_id)
 
     candidates = _build_candidates(session, pool, cat_idx)
     scored = recommender.rank(None, watch_history or [], user_base, weights, candidates)
@@ -211,12 +214,35 @@ def has_cached_personalized_feed(user_id: str) -> bool:
     return _personalized_cache.get(user_id) is not None
 
 
-def invalidate_personalized_feed(user_id: str) -> None:
-    """유저의 개인화 피드 캐시를 비워 다음 /videos 요청에서 추천을 재계산하게 한다.
+def _open_session() -> Session:
+    """요청 밖(background 워밍)에서 새 DB 세션을 연다. 테스트가 monkeypatch로 교체한다."""
+    return Session(postgresql_engine)
 
-    추천 입력이 바뀔 때 호출한다 — 영상 클릭(시청 기록 기록) · 카테고리 가중치 변경.
+
+async def refresh_personalized_feed(user_id: str) -> None:
+    """추천 입력이 바뀌면(영상 시청 · 카테고리 가중치 변경) 개인화 피드를 즉시 재계산해
+    캐시에 새로 채운다(warm). 캐시를 비우지 않으므로 다음 /videos는 무거운 torch 계산 없이
+    캐시를 그대로 빠르게 내려준다.
+
+    비싼 torch 추론은 threadpool에서 돌려 호출자(영상 시청 background task / 가중치 변경
+    핸들러)의 이벤트 루프를 막지 않는다. 추천 모델이 없으면 no-op — /videos가 어차피 최신순
+    폴백이라 캐시가 불필요하다.
     """
-    _personalized_cache.invalidate(user_id)
+    recommender = get_recommender()
+    if not recommender.available():
+        return
+    watch_history = await watch_history_data.get_recent_history(
+        user_id, limit=rec_config.MAX_WATCH_HISTORY
+    )
+    await run_in_threadpool(_recompute_and_cache, user_id, watch_history)
+
+
+def _recompute_and_cache(user_id: str, watch_history: list) -> None:
+    """개인화 랭킹을 재계산해 캐시에 채운다(동기 — 스레드풀에서 호출). 요청 밖이라 자체 세션을 연다."""
+    recommender = get_recommender()
+    with _open_session() as session:
+        scored = _compute_personalized_ranking(session, user_id, recommender, watch_history)
+    _personalized_cache.set(user_id, scored)
 
 
 def _rerank_scored(scored, pool, pool_by_id, cat_idx, mults) -> list[tuple[str, float]]:
@@ -335,13 +361,14 @@ async def record_watch_history(user_id: str, video_id: str, channel_id: str | No
     추천 학습/서빙용 영상 메타(채널/카테고리/길이)도 함께 기록한다 — 재생 데이터에 이미 있어
     추가 쿼리가 없다. 시청 시퀀스의 seed 후보·candidate 피처 원천이 된다.
 
-    영상 클릭은 개인화 피드의 입력(past-watch 시퀀스)을 바꾸므로, 이 유저의 캐시된 추천을
-    무효화해 다음 홈 피드 요청에서 새 시청기록으로 재계산되게 한다(페이지네이션은 캐시 유지).
+    영상 클릭은 개인화 피드의 입력(past-watch 시퀀스)을 바꾸므로, 시청기록을 갱신한 뒤 이 유저의
+    추천을 즉시 재계산해 캐시에 새로 채운다(warm). 무거운 torch 계산은 이 background task 안에서
+    끝나므로, 다음 홈 피드 요청은 캐시를 그대로 빠르게 받는다.
     """
     await watch_history_data.upsert_watch_history(
         user_id, video_id, channel_id=channel_id, category_id=category_id, duration_sec=duration_sec
     )
-    invalidate_personalized_feed(user_id)
+    await refresh_personalized_feed(user_id)
 
 
 async def save_watch_progress(user_id: str, video_id: str, position_sec: int) -> None:
