@@ -3,6 +3,8 @@
 torch/추천 모델 산출물이 없으므로 기본적으로 서빙은 _NullRecommender로 폴백한다(피드=최신순).
 개인화 경로는 get_recommender를 스텁으로 monkeypatch해 검증한다.
 """
+import asyncio
+
 from sqlmodel import Session, select
 
 from video_web_src.backend.data import category as category_data
@@ -171,9 +173,10 @@ def test_personalized_feed_applies_category_multiplier(auth_client, db_session, 
     assert set(ids) == {v_game.id, v_music.id}
 
 
-def test_personalized_feed_cached_until_invalidated(auth_client, db_session, monkeypatch):
+def test_personalized_feed_warmed_on_watch_and_weight_change(auth_client, db_session, engine, monkeypatch):
     # 개인화 피드는 정렬 결과가 유저별로 캐시된다. 페이지를 내려도(스크롤/페이지네이션) 추천
-    # 모델을 다시 돌리지 않고, 영상 클릭(시청 기록)·가중치 변경으로 무효화될 때만 재계산한다.
+    # 모델을 다시 돌리지 않는다. 추천 입력이 바뀌면(영상 시청·가중치 변경) 캐시를 비우는 게
+    # 아니라 즉시 재계산해 새로 채우므로(warm), 그 직후 /videos는 재계산 없이 캐시 hit이다.
     client, username = auth_client
     category_data.seed_categories(db_session)
     cat = db_session.exec(select(Category)).first()
@@ -191,27 +194,30 @@ def test_personalized_feed_cached_until_invalidated(auth_client, db_session, mon
             return [(c["video_id"], 1.0) for c in candidates]
 
     monkeypatch.setattr(video_service, "get_recommender", lambda: _CountingStub())
-    from video_web_src.backend.services import video as vs
-    monkeypatch.setattr(vs.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    monkeypatch.setattr(video_service.objects, "get_presigned_url", lambda key, **k: f"signed://{key}")
+    # 요청 밖 워밍은 자체 세션을 여는데, 테스트에서는 client와 같은 in-memory 엔진을 쓰게 한다.
+    monkeypatch.setattr(video_service, "_open_session", lambda: Session(engine))
     from video_web_src.backend.data import watch_history as wh_data
 
     async def _empty_history(*a, **k):
         return []
     monkeypatch.setattr(wh_data, "get_recent_history", _empty_history)
 
-    # 첫 요청: 캐시 miss → 1회 계산.
+    # 첫 요청: 캐시 miss(콜드) → 그 자리에서 1회 계산.
     assert client.get("/videos").status_code == 200
     assert calls["rank"] == 1
     # 같은 페이지 재요청·다음 페이지(스크롤): 캐시 hit → 추가 계산 없음.
     client.get("/videos")
     client.get("/videos?page=2")
     assert calls["rank"] == 1
-    # 영상 클릭(시청 기록)으로 무효화 → 다음 요청에서 재계산.
-    video_service.invalidate_personalized_feed(username)
+    # 영상 시청 → 재계산해 캐시를 새로 채움(warm). 이어지는 /videos는 hit.
+    asyncio.run(video_service.refresh_personalized_feed(username))
+    assert calls["rank"] == 2
     client.get("/videos")
     assert calls["rank"] == 2
-    # 카테고리 가중치 변경도 무효화 → 재계산.
+    # 카테고리 가중치 변경도 동기로 재계산해 캐시를 채움(warm). 이어지는 /videos는 hit.
     assert client.put("/me/category-weights", json={"weights": [5] * N}).status_code == 200
+    assert calls["rank"] == 3
     client.get("/videos")
     assert calls["rank"] == 3
 
