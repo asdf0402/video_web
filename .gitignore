@@ -39,9 +39,8 @@ Thumbs.db
 # 추천 모델 학습 산출물(state_dict/임베딩) — 서비스에 배포 시 별도 전달
 ml/artifacts/
 
-# 공개 추천 데이터셋 원본 CSV(KuaiRec/KuaiRand 등) + 데이터셋 실험 산출물 — 용량 큼
-ml/datasets/raw/
-ml/datasets/*/artifacts/
+# 공개 추천 데이터셋 원본 CSV(KuaiRec/KuaiRand 등) — 용량 큼
+ml/benchmarks/*/raw/
 
 # Obsidian 메모장
 Obsidian/
