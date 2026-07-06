@@ -260,6 +260,151 @@ function showError(message) {
     document.querySelector('.video-title').textContent = message;
 }
 
+// === 처리 중/실패 상태 안내 ===
+const statusNotice = document.getElementById('player-status-notice');
+
+function showStatusNotice(message) {
+    statusNotice.textContent = message;
+    statusNotice.hidden = false;
+}
+
+// 처리 중 영상: ~10초 간격으로 상태를 재조회해 ready가 되면 새로고침한다
+// (새 로드가 소스/화질/이어보기를 전부 다시 구성한다). failed로 끝나면 안내만 바꾼다.
+function pollUntilReady() {
+    setTimeout(async () => {
+        try {
+            const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`, {
+                headers: { Accept: 'application/json' },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.status === 'ready') {
+                    location.reload();
+                    return;
+                }
+                if (data.status === 'failed') {
+                    showStatusNotice('영상 변환에 실패했습니다.\n영상을 다시 업로드해 주세요.');
+                    return;
+                }
+            }
+        } catch { /* 일시적 실패는 다음 폴링에서 재시도 */ }
+        pollUntilReady();
+    }, 10000);
+}
+
+// === 재생목록 저장 모달 ===
+const ESC_MAP = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
+
+// 401이면 /refresh 후 한 번 재시도한다(setting.js와 동일한 파일별 관례).
+async function authRetryFetch(url, opts) {
+    let res = await fetch(url, opts);
+    if (res.status === 401) {
+        const r = await fetch('/refresh', { method: 'POST' });
+        if (r.ok) res = await fetch(url, opts);
+    }
+    return res;
+}
+
+const saveBtn = document.getElementById('save-btn');
+const saveModal = document.getElementById('save-modal');
+const saveList = document.getElementById('save-playlist-list');
+const saveNewName = document.getElementById('save-new-name');
+const saveCreateBtn = document.getElementById('save-create-btn');
+
+function savePlaylistRow(p) {
+    const checked = p.contains_video ? ' checked' : '';
+    return `<li><label>
+        <input type="checkbox" data-playlist-id="${esc(p.id)}"${checked}>
+        <span>${esc(p.name)}</span>
+        <span class="save-count">${esc(p.video_count)}개</span>
+    </label></li>`;
+}
+
+async function openSaveModal() {
+    if (!currentVideoId) return;
+    const res = await authRetryFetch(`/playlists?video=${encodeURIComponent(currentVideoId)}`);
+    if (res.status === 401) {
+        location.href = '/login-page';
+        return;
+    }
+    if (!res.ok) return;
+    const data = await res.json();
+    saveList.innerHTML = data.playlists.length
+        ? data.playlists.map(savePlaylistRow).join('')
+        : '<li class="save-empty">재생목록이 없습니다. 아래에서 만들어 보세요.</li>';
+    saveModal.hidden = false;
+}
+
+saveBtn.addEventListener('click', () => { openSaveModal().catch(console.error); });
+
+document.getElementById('save-close').addEventListener('click', () => { saveModal.hidden = true; });
+saveModal.addEventListener('click', (e) => {
+    if (e.target === saveModal) saveModal.hidden = true;
+});
+
+// 체크 토글 → 재생목록에 추가/제거. 실패하면 체크 상태를 되돌린다.
+saveList.addEventListener('change', async (e) => {
+    const box = e.target.closest('input[data-playlist-id]');
+    if (!box) return;
+    const pid = box.dataset.playlistId;
+    const add = box.checked;
+    box.disabled = true;
+    try {
+        const res = await authRetryFetch(
+            `/playlist/${encodeURIComponent(pid)}/video/${encodeURIComponent(currentVideoId)}`,
+            { method: add ? 'POST' : 'DELETE' },
+        );
+        if (!res.ok) {
+            box.checked = !add;
+            return;
+        }
+        const data = await res.json();
+        const count = box.closest('label').querySelector('.save-count');
+        if (count) count.textContent = `${data.video_count}개`;
+    } catch (err) {
+        console.error(err);
+        box.checked = !add;
+    } finally {
+        box.disabled = false;
+    }
+});
+
+// 인라인 생성: 새 재생목록을 만들고 곧바로 현재 영상을 담는다(체크된 행으로 추가).
+saveCreateBtn.addEventListener('click', async () => {
+    const name = saveNewName.value.trim();
+    if (!name) return;
+    saveCreateBtn.disabled = true;
+    try {
+        const res = await authRetryFetch('/playlist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }),
+        });
+        if (!res.ok) return;
+        const playlist = await res.json();
+        const addRes = await authRetryFetch(
+            `/playlist/${encodeURIComponent(playlist.id)}/video/${encodeURIComponent(currentVideoId)}`,
+            { method: 'POST' },
+        );
+        const state = addRes.ok ? await addRes.json() : { video_count: 0 };
+        saveList.querySelector('.save-empty')?.remove();
+        saveList.insertAdjacentHTML('beforeend', savePlaylistRow({
+            id: playlist.id, name: playlist.name,
+            video_count: state.video_count, contains_video: addRes.ok,
+        }));
+        saveNewName.value = '';
+    } catch (err) {
+        console.error(err);
+    } finally {
+        saveCreateBtn.disabled = false;
+    }
+});
+
+saveNewName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveCreateBtn.click();
+});
+
 // 저장된 기본 화질("1080p" 형식)에 맞는 화질을 고른다. "자동"이나 형식이 다른 값
 // (예: 과거에 저장된 "4K (2160p)")은 null을 돌려줘 기존 기본 동작을 유지한다.
 // 매칭은 선호 이하 중 최고 화질, 그것도 없으면 가장 낮은 화질.
@@ -285,6 +430,18 @@ async function loadVideo() {
         }
         const data = await res.json();
         populateMeta(data);
+
+        // 처리 중/실패 영상: 재생 소스가 없으므로 상태 안내를 띄운다.
+        // 처리 중이면 ~10초 간격으로 재조회해 ready가 되는 순간 새로고침한다.
+        if (data.status === 'processing') {
+            showStatusNotice('영상을 처리 중입니다.\n처리가 끝나면 자동으로 재생됩니다.');
+            pollUntilReady();
+            return;
+        }
+        if (data.status === 'failed') {
+            showStatusNotice('영상 변환에 실패했습니다.\n영상을 다시 업로드해 주세요.');
+            return;
+        }
 
         const qualities = data.qualities || [];
         // 설정의 기본 화질이 있으면 그 화질로 시작하고, 없으면(자동) 기존 기본 동작.

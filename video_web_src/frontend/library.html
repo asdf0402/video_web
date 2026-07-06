@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>video_web - 라이브러리</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/library.css">
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+
+    <header>
+        <label for="search-bar" class="visually-hidden">검색</label>
+        <input type="search" id="search-bar" placeholder="검색...">
+    </header>
+
+    <nav id="nav_under">
+        <button class="category" data-route="/">카테고리</button>
+        <button class="nav-hot-video" data-route="/">핫한 동영상</button>
+        <button class="nav-home" data-route="/">홈</button>
+        <button class="nav-subscribe" data-route="/">구독</button>
+        <button class="nav-library" data-route="/library">라이브러리</button>
+    </nav>
+
+    <main class="library-main">
+        <!-- 비로그인 안내 카드 (401일 때만 표시) -->
+        <div id="login-needed" class="login-needed" hidden>
+            <p>로그인이 필요합니다</p>
+            <a href="/login-page">여기를 눌러 로그인하세요</a>
+        </div>
+
+        <section id="history-section" hidden>
+            <h2 class="section-title">시청 기록</h2>
+            <div id="history-list" class="history-list"></div>
+            <p id="history-empty" class="empty-msg" hidden>시청 기록이 없습니다.</p>
+        </section>
+
+        <section id="playlists-section" hidden>
+            <div class="section-head">
+                <h2 class="section-title">내 재생목록</h2>
+                <div class="pl-create">
+                    <input type="text" id="pl-new-name" placeholder="새 재생목록 이름" maxlength="100">
+                    <button type="button" id="pl-create-btn">만들기</button>
+                </div>
+            </div>
+            <div id="playlist-list" class="playlist-list"></div>
+            <p id="playlist-empty" class="empty-msg" hidden>재생목록이 없습니다.</p>
+        </section>
+    </main>
+
+    <script src="/static/auth.js"></script>
+    <script src="/static/library.js"></script>
+</body>
+</html>

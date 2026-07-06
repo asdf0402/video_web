@@ -1,6 +1,7 @@
 /* ── DESIGN TOKENS ──────────────────────────────────────────── */
 :root {
     --header-h: 56px;
+    --chips-h: 48px;
     --nav-h: 50px;
 
     --color-bg: #fff;
@@ -81,9 +82,47 @@ header {
     background-color: #fff;
 }
 
+/* 카테고리 칩 바 (헤더 바로 아래 고정, 가로 스크롤) */
+#category-chips {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    height: var(--chips-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+    z-index: 99;
+}
+#category-chips::-webkit-scrollbar { display: none; }
+
+.chip {
+    flex: 0 0 auto;
+    padding: 6px 14px;
+    border: none;
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+}
+.chip:hover { background: var(--color-border-strong); }
+.chip.active {
+    background: var(--accent-color);
+    color: var(--accent-text);
+}
+
 /* 메인 콘텐츠 (홈 모드 = 비디오 그리드) */
 main {
-    margin-top: var(--header-h);
+    margin-top: calc(var(--header-h) + var(--chips-h));
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 8px;

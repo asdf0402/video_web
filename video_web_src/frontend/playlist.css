@@ -1,0 +1,61 @@
+/* 재생목록 상세 페이지 — 그리드/카드는 index.css를 재사용하고 상단 헤더 행만 정의한다. */
+
+/* index.css의 main margin-top은 카테고리 칩 바 높이를 포함하므로 여기선 되돌린다. */
+main {
+    margin-top: 0;
+}
+
+.playlist-head {
+    margin-top: var(--header-h);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 16px 8px;
+}
+
+.playlist-head h1 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+#playlist-meta {
+    font-size: 13px;
+    color: var(--color-muted);
+}
+
+#playlist-delete {
+    margin-left: auto;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 999px;
+    background: var(--color-bg);
+    color: var(--color-down);
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+#playlist-delete:hover { background: var(--color-surface); }
+
+/* 소유자용 카드 내 제거 버튼 */
+.card-remove {
+    margin-left: auto;
+    flex: 0 0 auto;
+    border: none;
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    padding: 4px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+.card-remove:hover { background: var(--color-border-strong); }
+
+#playlist-empty {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--color-muted);
+    font-size: 14px;
+}

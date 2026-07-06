@@ -11,7 +11,7 @@ from ..data import (
     user_avatar,
     video as video_data,
 )
-from ..model import ChannelCreateForm
+from ..model import ChannelCreateForm, ChannelUpdateForm
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "owner_id": channel.owner_id,
         "created_at": channel.created_at,
         "video_count": total,
+        "total_views": video_data.get_channel_total_views(session, channel.id),
         "avatar_url": objects.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "subscribe_num": channel.subscribe_num,
         "is_owner": current_user is not None and channel.owner_id == current_user.id,
@@ -67,11 +68,54 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
                 "views": v.view_count,
                 "uploaded_at": v.uploaded_at,
                 "status": v.status,
+                # 채널 관리 탭의 수정 모달 프리필용.
+                "description": v.description,
+                "visibility": v.visibility,
             }
             for v in videos
         ],
         "total": total,
         "page": page,
+    }
+
+
+def update_channel_owned(session: Session, channel_id: str, current_user,
+                         form: ChannelUpdateForm) -> dict:
+    """채널 소유자만 채널 정보(이름/설명/아바타)를 수정한다(PATCH).
+
+    채널명은 Channel 컬럼이 아니라 소유 유저의 User.name(단일 소스)이므로 이름 변경은
+    피드 카드·댓글 작성자명에도 함께 반영된다. 아바타 업로드(MinIO)는 create_channel과
+    같은 이유로 DB 커밋보다 먼저 수행한다 — 업로드가 실패하면 DB 변경이 없어 재시도로
+    곧장 복구된다. 피드 캐시는 건드리지 않는다(채널명/아바타는 페이지 조립 때마다
+    get_channel_meta로 재조회된다).
+    """
+    channel = channel_data.get_channel_by_id(session, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
+    if channel.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="수정 권한이 없습니다.")
+
+    name = form.name
+    if name is not None:
+        name = name.strip()
+        if not name:
+            # dataclass(multipart) form은 pydantic validator가 없어 여기서 검증한다.
+            raise HTTPException(status_code=422, detail="이름은 빈 값일 수 없습니다.")
+
+    avatar_key = None
+    if form.avatar and form.avatar.filename:
+        avatar_key = user_avatar.upload_user_avatar(current_user.id, form.avatar)
+
+    owner = user_data.get_user_by_id(session, channel.owner_id)
+    channel_data.update_channel_profile(
+        session, channel, owner,
+        name=name, description=form.description, avatar_key=avatar_key,
+    )
+    return {
+        "id": channel.id,
+        "name": owner.name,
+        "description": channel.description,
+        "avatar_url": objects.get_presigned_url(owner.avatar_url) if owner.avatar_url else None,
     }
 
 

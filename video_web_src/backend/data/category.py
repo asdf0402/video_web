@@ -1,4 +1,4 @@
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..recommender.config import DEFAULT_CATEGORIES, DEFAULT_CATEGORY
 from .tables.category import Category
@@ -20,6 +20,11 @@ def seed_categories(session: Session) -> int:
     session.add_all([Category(name=name) for name in new_names])
     session.commit()
     return len(new_names)
+
+
+def get_categories(session: Session) -> list[Category]:
+    """전체 카테고리 목록(id 순) — 홈 카테고리 칩 바 렌더용."""
+    return session.exec(select(Category).order_by(col(Category.id))).all()
 
 
 def get_or_create_default_category(session: Session, name: str = DEFAULT_CATEGORY) -> Category:

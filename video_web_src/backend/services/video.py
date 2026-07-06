@@ -34,7 +34,8 @@ _UNCLASSIFIED_INDEX = rec_config.DEFAULT_CATEGORIES.index(rec_config.DEFAULT_CAT
 _COLD_START_WEIGHT_RATIO = 0.1
 
 # 홈 글로벌 피드는 누가 보든 내용이 같으므로 모든 유저가 공유하는 캐시에 담는다.
-# 키는 page(page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
+# 키는 (category_id, page) — 전역 피드는 category_id=None, 카테고리 칩 탐색은 해당 id
+# (page_size는 항상 12 고정). presigned URL 만료(1h)보다 TTL이 짧아
 # 캐시된 URL이 만료될 일은 없다. 새 업로드는 최대 TTL 뒤 자연 반영된다.
 _feed_cache = TTLCache(ttl_seconds=30)
 
@@ -75,7 +76,7 @@ def _serialize_video_cards(videos, channel_names: dict, channel_avatars: dict) -
 
 
 def get_videos_feed(session: Session, page: int = 1, current_user=None, watch_history=None,
-                    seed=None) -> dict:
+                    seed=None, category_id: int | None = None) -> dict:
     """홈 피드 한 페이지를 직렬화 가능한 dict로 반환한다.
 
     로그인 유저 + 추천 모델 산출물이 있으면 개인화 재랭킹 경로를 타고, 그 외(비로그인 또는
@@ -83,7 +84,11 @@ def get_videos_feed(session: Session, page: int = 1, current_user=None, watch_hi
     만들지 않는다 — 모델이 없으면 기존 최신순 동작이 유지된다. watch_history(Mongo 조회 결과)는
     웹 계층이 event loop에서 미리 await해 넘긴다(이 함수는 동기 — 스레드풀에서 호출된다).
     seed는 개인화 피드의 새로고침별 셔플용(없으면 순수 점수 순서). 최신순 피드는 seed 무시.
+    category_id가 있으면(카테고리 칩 탐색) 개인화를 건너뛰고 해당 카테고리의 최신순 피드를
+    내려준다 — 탐색은 명시적 필터라 추천 재랭킹 대상이 아니다.
     """
+    if category_id is not None:
+        return _get_recency_feed(session, page, category_id)
     recommender = get_recommender()
     if current_user is not None and recommender.available():
         return _get_personalized_feed(session, page, current_user, recommender, watch_history, seed)
@@ -106,18 +111,22 @@ def _build_candidates(session: Session, pool, cat_idx: dict) -> list[dict]:
     ]
 
 
-def _get_recency_feed(session: Session, page: int) -> dict:
-    """최신순 글로벌 피드(누가 보든 동일) — page 키로 모든 유저가 공유하는 캐시에 담는다(read-through)."""
-    cached = _feed_cache.get(page)
+def _get_recency_feed(session: Session, page: int, category_id: int | None = None) -> dict:
+    """최신순 글로벌 피드(누가 보든 동일) — (category_id, page) 키로 모든 유저가 공유하는
+    캐시에 담는다(read-through). 전역 피드는 category_id=None 키를 쓴다."""
+    cache_key = (category_id, page)
+    cached = _feed_cache.get(cache_key)
     if cached is not None:
         return cached
-    videos, channel_names, channel_avatars, total = video_data.get_public_videos_page(session, page)
+    videos, channel_names, channel_avatars, total = video_data.get_public_videos_page(
+        session, page, category_id=category_id
+    )
     result = {
         "videos": _serialize_video_cards(videos, channel_names, channel_avatars),
         "total": total,
         "page": page,
     }
-    _feed_cache.set(page, result)
+    _feed_cache.set(cache_key, result)
     return result
 
 
@@ -459,6 +468,38 @@ async def delete_video_comment(video_id: str, comment_id: str, current_user) -> 
     deleted = await comment_data.delete_comment(video_id, comment_id, current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="댓글을 찾을 수 없습니다.")
+
+
+def update_video_owned(session: Session, video_id: str, current_user, form) -> dict:
+    """채널 소유자만 자신의 영상 메타(제목/설명/공개 범위)를 수정한다(PATCH).
+
+    제목/설명 변경은 캐시를 건드리지 않는다 — 개인화 피드는 페이지마다 행을 재조회하고
+    (_serve_ranked_page → get_videos_by_ids), 최신순 캐시는 30s TTL이라 곧 자연 반영된다.
+    공개 범위가 바뀌면(특히 → private/unlisted) 두 캐시를 모두 비운다: 개인화 캐시의
+    id 리스트는 visibility를 다시 거르지 않으므로(get_videos_by_ids에 필터 없음) 비우지
+    않으면 비공개 전환된 영상이 최대 18h 동안 피드에 계속 노출된다.
+    """
+    video, channel = _load_video_and_channel(session, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    if channel is None or channel.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="수정 권한이 없습니다.")
+
+    visibility_changed = form.visibility is not None and form.visibility != video.visibility
+    video = video_data.update_video_fields(
+        session, video,
+        title=form.title, description=form.description, visibility=form.visibility,
+    )
+    if visibility_changed:
+        _feed_cache.clear()
+        _personalized_cache.clear()
+    return {
+        "id": video.id,
+        "title": video.title,
+        "description": video.description,
+        "visibility": video.visibility,
+        "status": video.status,
+    }
 
 
 async def delete_video_owned(session: Session, video_id: str, current_user):

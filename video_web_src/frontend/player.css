@@ -465,3 +465,128 @@ header {
     color: #333;
     word-break: break-word;
 }
+
+/* ── 재생목록 저장 모달 ─────────────────────────────────── */
+.save-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 20px;
+}
+
+.save-card {
+    width: 100%;
+    max-width: 360px;
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.save-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.save-head h2 { font-size: 16px; }
+
+.save-close {
+    border: none;
+    background: none;
+    font-size: 16px;
+    cursor: pointer;
+    color: #666;
+}
+
+.save-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.save-list li label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.save-list li label:hover { background: #f5f5f5; }
+
+.save-list .save-count {
+    margin-left: auto;
+    font-size: 12px;
+    color: #888;
+}
+
+.save-list .save-empty {
+    padding: 8px 6px;
+    font-size: 13px;
+    color: #888;
+}
+
+.save-create {
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid #eee;
+    padding-top: 14px;
+}
+
+.save-create input {
+    flex: 1;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+}
+
+.save-create input:focus { border-color: #999; }
+
+.save-create button {
+    border: none;
+    border-radius: 8px;
+    padding: 0 16px;
+    background: #111;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.save-create button:disabled { background: #ccc; cursor: not-allowed; }
+
+/* ── 처리 중/실패 상태 안내 오버레이 ─────────────────────── */
+#player-status-notice {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.6;
+    white-space: pre-line;
+    z-index: 5;
+}

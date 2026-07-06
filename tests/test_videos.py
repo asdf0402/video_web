@@ -1,7 +1,7 @@
 """영상 재생/목록/삭제 라우트 — MinIO/Mongo를 monkeypatch한 mock 통합 테스트."""
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from video_web_src.backend.data import comment as comment_data, objects, video as video_data, watch_history as watch_history_data
 from video_web_src.backend.data.tables.category import Category
@@ -24,18 +24,24 @@ def _ensure_user(db: Session, uid: str):
 
 
 def _seed_video(db: Session, *, owner_id="owner", status="ready",
-                visibility="public", thumbnail_key=None, view_count=5):
-    """채널 + 카테고리 + 영상을 한 번에 만들어 (channel, video) 반환."""
+                visibility="public", thumbnail_key=None, view_count=5,
+                category_name="cat"):
+    """채널 + 카테고리 + 영상을 한 번에 만들어 (channel, video) 반환.
+
+    Category.name은 unique라 같은 이름은 재사용한다(여러 번 시드해도 안전).
+    """
     _ensure_user(db, owner_id)
     channel = Channel(owner_id=owner_id)
     db.add(channel)
     db.commit()
     db.refresh(channel)
 
-    category = Category(name="cat")
-    db.add(category)
-    db.commit()
-    db.refresh(category)
+    category = db.exec(select(Category).where(Category.name == category_name)).first()
+    if category is None:
+        category = Category(name=category_name)
+        db.add(category)
+        db.commit()
+        db.refresh(category)
 
     video = Video(
         channel_id=channel.id,
@@ -109,6 +115,62 @@ def test_playback_private_visible_to_owner(auth_client, db_session, patch_extern
     client, username = auth_client
     _, video = _seed_video(db_session, owner_id=username, visibility="private")
     assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
+
+
+# ── 수정 ─────────────────────────────────────────────────
+
+def test_update_video_owner(auth_client, db_session, patch_external):
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username)
+
+    res = client.patch(f"/video/{video.id}", json={"title": "새 제목", "description": "새 설명"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["title"] == "새 제목"
+    assert data["description"] == "새 설명"
+    assert data["visibility"] == "public"  # 안 보낸 필드는 유지
+
+    # 재생 JSON에도 반영된다.
+    playback = client.get(f"/video/{video.id}", headers=JSON).json()
+    assert playback["title"] == "새 제목"
+
+
+def test_update_video_forbidden_for_stranger(auth_client, db_session):
+    client, _ = auth_client
+    _, video = _seed_video(db_session, owner_id="someone")
+    assert client.patch(f"/video/{video.id}", json={"title": "x"}).status_code == 403
+
+
+def test_update_video_requires_login(client: TestClient, db_session):
+    _, video = _seed_video(db_session)
+    assert client.patch(f"/video/{video.id}", json={"title": "x"}).status_code == 401
+
+
+def test_update_video_unknown_404(auth_client):
+    client, _ = auth_client
+    assert client.patch("/video/no-such", json={"title": "x"}).status_code == 404
+
+
+def test_update_video_validation(auth_client, db_session):
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username)
+    assert client.patch(f"/video/{video.id}", json={"title": "   "}).status_code == 422
+    assert client.patch(f"/video/{video.id}", json={"visibility": "secret"}).status_code == 422
+
+
+def test_update_visibility_private_clears_feed(auth_client, db_session, patch_external):
+    """public→private 전환은 캐시된 피드(전역/개인화)에서 즉시 사라져야 한다."""
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username)
+
+    # 전역 최신순 캐시를 데운다.
+    assert video.id in [v["id"] for v in client.get("/videos").json()["videos"]]
+
+    res = client.patch(f"/video/{video.id}", json={"visibility": "private"})
+    assert res.status_code == 200
+
+    # 캐시가 비워져 다음 요청은 DB에서 다시 조회 → 비공개 영상이 빠진다.
+    assert video.id not in [v["id"] for v in client.get("/videos").json()["videos"]]
 
 
 # ── 목록 ─────────────────────────────────────────────────

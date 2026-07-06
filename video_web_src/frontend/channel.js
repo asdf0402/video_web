@@ -80,15 +80,34 @@ function boardItem(p) {
 
 function playlistCard(p) {
     return `
-    <div class="playlist-card" data-route="playlist" data-id="${esc(p.id)}">
+    <a class="playlist-card" href="/playlist/${encodeURIComponent(p.id)}">
         <div class="playlist-thumb">
-            <div class="playlist-count-badge">${esc(p.count)}<small>개</small></div>
+            <div class="playlist-count-badge">${esc(p.video_count)}<small>개</small></div>
         </div>
         <div class="playlist-info">
-            <div class="playlist-name">${esc(p.title)}</div>
-            <div class="playlist-meta">최근 업데이트 ${esc(p.update)}</div>
+            <div class="playlist-name">${esc(p.name)}</div>
+            <div class="playlist-meta">영상 ${esc(p.video_count)}개</div>
         </div>
-    </div>`;
+    </a>`;
+}
+
+// 재생목록 탭 lazy-load: 첫 활성화 때만 공개 재생목록을 불러온다(실패 시 다음 활성화에 재시도).
+let playlistsLoaded = false;
+async function loadChannelPlaylists() {
+    if (playlistsLoaded) return;
+    playlistsLoaded = true;
+    const plGrid = document.getElementById('playlist-grid');
+    try {
+        const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}/playlists`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        plGrid.innerHTML = data.playlists.length
+            ? data.playlists.map(playlistCard).join('')
+            : '<p style="padding:1rem;color:#888">재생목록이 없습니다.</p>';
+    } catch {
+        playlistsLoaded = false;
+        plGrid.innerHTML = '<p style="padding:1rem;color:#888">재생목록을 불러올 수 없습니다.</p>';
+    }
 }
 
 const STATUS_BADGES = {
@@ -118,11 +137,108 @@ function manageRow(v) {
 function renderManagePanel() {
     return `
         <div class="manage-section-bar">
+            <h2 class="manage-section-title">채널 정보 수정</h2>
+        </div>
+        <div class="channel-edit-form">
+            <div class="form-field">
+                <label class="field-label" for="ch-edit-name">채널 이름</label>
+                <input class="field-input" type="text" id="ch-edit-name" maxlength="50">
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="ch-edit-desc">채널 설명</label>
+                <textarea class="field-input field-textarea" id="ch-edit-desc" rows="3"></textarea>
+            </div>
+            <div class="form-field">
+                <label class="field-label" for="ch-edit-avatar">아바타 이미지</label>
+                <input class="field-file" type="file" id="ch-edit-avatar" accept="image/*">
+            </div>
+            <div id="ch-edit-error" class="error-msg" hidden></div>
+            <button id="ch-edit-submit" class="submit-btn" type="button">저장</button>
+        </div>
+        <div class="manage-section-bar">
             <h2 class="manage-section-title">영상 관리</h2>
             <button class="manage-btn primary" type="button" data-route="upload">+ 업로드</button>
         </div>
         <div class="manage-video-list"></div>`;
 }
+
+// ── 채널 정보 수정 ──────────────────────────────────────────────
+function setupChannelEdit(ch) {
+    const nameInput = document.getElementById('ch-edit-name');
+    const descInput = document.getElementById('ch-edit-desc');
+    const avatarInput = document.getElementById('ch-edit-avatar');
+    const errorEl = document.getElementById('ch-edit-error');
+    const submitBtn = document.getElementById('ch-edit-submit');
+
+    // 사용자 입력을 innerHTML로 보간하지 않고 .value로 프리필한다.
+    nameInput.value = ch.name || '';
+    descInput.value = ch.description || '';
+
+    submitBtn.addEventListener('click', async () => {
+        errorEl.hidden = true;
+        const name = nameInput.value.trim();
+        if (!name) {
+            errorEl.textContent = '채널 이름을 입력해주세요.';
+            errorEl.hidden = false;
+            return;
+        }
+
+        // 바뀐 필드만 PATCH로 보낸다.
+        const form = new FormData();
+        if (name !== ch.name) form.append('name', name);
+        if (descInput.value !== ch.description) form.append('description', descInput.value);
+        if (avatarInput.files[0]) form.append('avatar', avatarInput.files[0]);
+        if ([...form.keys()].length === 0) {
+            showToast('변경된 내용이 없습니다.');
+            return;
+        }
+
+        submitBtn.disabled = true;
+        try {
+            const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}`, {
+                method: 'PATCH',
+                body: form,
+            });
+            if (res.status === 401) {
+                location.href = '/login-page';
+                return;
+            }
+            if (!res.ok) {
+                let detail = `수정에 실패했습니다. (${res.status})`;
+                try {
+                    const data = await res.json();
+                    if (typeof data.detail === 'string') detail = data.detail;
+                } catch { /* JSON 아님 — 기본 메시지 유지 */ }
+                errorEl.textContent = detail;
+                errorEl.hidden = false;
+                return;
+            }
+            const data = await res.json();
+            // 배너/소개 탭 DOM을 즉시 갱신하고, 이후 비교 기준(ch)도 맞춘다.
+            ch.name = data.name;
+            ch.description = data.description;
+            document.getElementById('channel-name').textContent = data.name;
+            document.getElementById('channel-desc').textContent = data.description;
+            document.getElementById('about-desc').textContent = data.description;
+            if (data.avatar_url) {
+                const avatarEl = document.getElementById('channel-avatar');
+                avatarEl.style.cssText = `background-image:url("${data.avatar_url}");background-size:cover;background-position:center`;
+                avatarEl.textContent = '';
+            }
+            avatarInput.value = '';
+            showToast('채널 정보가 수정되었습니다.');
+        } catch (err) {
+            console.error(err);
+            errorEl.textContent = '서버에 연결할 수 없습니다.';
+            errorEl.hidden = false;
+        } finally {
+            submitBtn.disabled = false;
+        }
+    });
+}
+
+// 수정 모달 프리필용 — 관리 목록의 영상 메타를 id로 찾는다(loadManageVideos가 채운다).
+const MANAGE_VIDEOS = new Map();
 
 async function loadManageVideos() {
     const container = document.querySelector('.manage-video-list');
@@ -133,9 +249,90 @@ async function loadManageVideos() {
         return;
     }
     const data = await res.json();
+    MANAGE_VIDEOS.clear();
+    data.videos.forEach(v => MANAGE_VIDEOS.set(v.id, v));
     container.innerHTML = data.videos.length
         ? data.videos.map(manageRow).join('')
         : '<p style="padding:1rem;color:#888">업로드된 영상이 없습니다.</p>';
+}
+
+// ── 영상 정보 수정 모달 ─────────────────────────────────────────
+function setupEditModal() {
+    const modal = document.getElementById('edit-modal');
+    const titleInput = document.getElementById('edit-video-title');
+    const descInput = document.getElementById('edit-video-desc');
+    const visibilityInput = document.getElementById('edit-video-visibility');
+    const errorEl = document.getElementById('edit-error');
+    const submitBtn = document.getElementById('edit-submit');
+    let editingId = null;
+
+    function openModal(video) {
+        editingId = video.id;
+        titleInput.value = video.title || '';
+        descInput.value = video.description || '';
+        visibilityInput.value = video.visibility || 'public';
+        errorEl.hidden = true;
+        modal.hidden = false;
+    }
+    function closeModal() { modal.hidden = true; }
+
+    // 관리 목록의 '수정' 버튼(위임) → 프리필된 모달을 연다.
+    document.getElementById('tab-manage')?.addEventListener('click', e => {
+        const btn = e.target.closest('[data-action="edit"]');
+        if (!btn) return;
+        const video = MANAGE_VIDEOS.get(btn.dataset.id);
+        if (video) openModal(video);
+    });
+
+    modal.querySelector('[data-action="close-edit"]').addEventListener('click', closeModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+
+    submitBtn.addEventListener('click', async () => {
+        const title = titleInput.value.trim();
+        if (!title) {
+            errorEl.textContent = '제목을 입력해주세요.';
+            errorEl.hidden = false;
+            return;
+        }
+        submitBtn.disabled = true;
+        try {
+            const res = await fetch(`/video/${encodeURIComponent(editingId)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title,
+                    description: descInput.value,
+                    visibility: visibilityInput.value,
+                }),
+            });
+            if (res.status === 401) {
+                location.href = '/login-page';
+                return;
+            }
+            if (!res.ok) {
+                let detail = `수정에 실패했습니다. (${res.status})`;
+                try {
+                    const data = await res.json();
+                    if (data.detail) detail = typeof data.detail === 'string' ? data.detail : detail;
+                } catch { /* JSON 아님 — 기본 메시지 유지 */ }
+                errorEl.textContent = detail;
+                errorEl.hidden = false;
+                return;
+            }
+            showToast('수정되었습니다.');
+            closeModal();
+            loadManageVideos();
+        } catch (err) {
+            console.error(err);
+            errorEl.textContent = '서버에 연결할 수 없습니다.';
+            errorEl.hidden = false;
+        } finally {
+            submitBtn.disabled = false;
+        }
+    });
 }
 
 // ── Channel init ───────────────────────────────────────────────
@@ -165,22 +362,23 @@ async function initChannel() {
     document.getElementById('channel-desc').textContent = ch.description;
 
     document.getElementById('about-desc').textContent = ch.description;
-    document.getElementById('about-subs').textContent = '';
-    document.getElementById('about-views').textContent = '';
+    document.getElementById('about-subs').textContent = `${(ch.subscribe_num ?? 0).toLocaleString()}명`;
+    document.getElementById('about-views').textContent = `${(ch.total_views ?? 0).toLocaleString()}회`;
     document.getElementById('about-since').textContent = ch.created_at
         ? new Date(ch.created_at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
         : '';
     const linkEl = document.getElementById('about-link');
     if (linkEl) linkEl.hidden = true;
 
-    document.getElementById('playlist-grid').innerHTML =
-        '<p style="padding:1rem;color:#888">플레이리스트가 없습니다.</p>';
+    // 재생목록 탭은 첫 활성화 때 lazy-load(loadChannelPlaylists). 게시판은 아직 백엔드가 없다.
     document.getElementById('board-list').innerHTML =
-        '<p style="padding:1rem;color:#888">게시물이 없습니다.</p>';
+        '<p style="padding:1rem;color:#888">게시판 기능은 준비 중입니다.</p>';
 
     if (IS_OWNER) {
         document.getElementById('tab-manage').innerHTML = renderManagePanel();
         setupUpload();
+        setupEditModal();
+        setupChannelEdit(ch);
         loadManageVideos();
     } else {
         document.getElementById('tabbtn-manage')?.remove();
@@ -223,6 +421,8 @@ function setupTabs() {
         document.querySelectorAll('#channel-panels .tab-panel').forEach(p => {
             p.classList.toggle('active', p.id === 'tab-' + name);
         });
+
+        if (name === 'playlist') loadChannelPlaylists();
     }
 
     tabs.forEach(btn => {
@@ -422,6 +622,12 @@ function setupUpload() {
         xhr.send(form);
     });
 }
+
+// ── Bottom nav routing (data-route가 있는 버튼만) ──────────────
+document.getElementById('nav_under')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-route]');
+    if (btn) location.href = btn.dataset.route;
+});
 
 // ── Boot ───────────────────────────────────────────────────────
 if (!CH_ID) {

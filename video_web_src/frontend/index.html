@@ -17,12 +17,14 @@
         <input type="search" id="search-bar" placeholder="검색...">
     </header>
 
+    <nav id="category-chips" aria-label="카테고리"></nav>
+
     <nav id="nav_under">
         <button class="category">카테고리</button>
         <button class="nav-hot-video">핫한 동영상</button>
-        <button class="nav-home">홈</button>
+        <button class="nav-home" data-route="/">홈</button>
         <button class="nav-subscribe">구독</button>
-        <button class="nav-library">라이브러리</button>
+        <button class="nav-library" data-route="/library">라이브러리</button>
     </nav>
 
     <main id="video-grid"></main>

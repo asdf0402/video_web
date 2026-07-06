@@ -371,6 +371,9 @@ body.channel-mode main { margin-top: 0; }
 @media (max-width: 640px) { .playlist-grid { grid-template-columns: repeat(2, 1fr); } }
 
 .playlist-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
     cursor: pointer;
     border-radius: var(--card-radius);
     overflow: hidden;
@@ -556,6 +559,15 @@ body.channel-mode main { margin-top: 0; }
     align-items: center;
     margin-bottom: 14px;
 }
+/* 채널 정보 수정 폼 — 업로드 모달의 form-field/field-input 클래스를 인라인 섹션으로 재사용 */
+.channel-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 480px;
+    margin-bottom: 28px;
+}
+.channel-edit-form .submit-btn { align-self: flex-start; width: auto; padding: 0 24px; }
 .manage-section-title {
     font-size: 15px;
     font-weight: 700;

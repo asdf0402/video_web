@@ -1,7 +1,7 @@
 """채널 생성/조회 라우트 — MinIO를 monkeypatch한 mock 통합 테스트."""
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from video_web_src.backend.data import objects, user_avatar
 from video_web_src.backend.data.tables.category import Category
@@ -95,7 +95,6 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
     db_session.expire_all()
     # 채널도 avatar_url도 남아있지 않아야 한다.
     assert db_session.get(User, username).avatar_url is None
-    from sqlmodel import select
     assert db_session.exec(select(Channel).where(Channel.owner_id == username)).first() is None
 
     # 재시도(아바타 없이)는 409가 아니라 201로 성공해야 한다.
@@ -128,3 +127,85 @@ def test_get_channel_is_owner_for_logged_in_owner(auth_client, db_session, patch
     res = client.get(f"/channel/{channel.id}", headers=JSON)
     assert res.status_code == 200
     assert res.json()["is_owner"] is True
+
+
+# ── 수정 ─────────────────────────────────────────────────
+
+def test_update_channel_owner(auth_client, db_session, patch_presign):
+    client, username = auth_client
+    channel = _seed_channel_with_video(db_session, username)
+
+    res = client.patch(
+        f"/channel/{channel.id}",
+        data={"name": "새 채널명", "description": "새 설명"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["name"] == "새 채널명"
+    assert data["description"] == "새 설명"
+
+    # 채널명은 소유 유저 User.name(단일 소스) — 채널 조회와 /me 양쪽에 반영된다.
+    assert client.get(f"/channel/{channel.id}", headers=JSON).json()["name"] == "새 채널명"
+    assert client.get("/me").json()["name"] == "새 채널명"
+
+
+def test_update_channel_partial_keeps_other_fields(auth_client, db_session, patch_presign):
+    client, username = auth_client
+    channel = _seed_channel_with_video(db_session, username)
+    res = client.patch(f"/channel/{channel.id}", data={"description": "설명만 변경"})
+    assert res.status_code == 200
+    assert res.json()["name"] == "테스트유저"  # 이름은 유지
+    assert res.json()["description"] == "설명만 변경"
+
+
+def test_update_channel_forbidden_for_stranger(auth_client, db_session):
+    client, _ = auth_client
+    channel = _seed_channel_with_video(db_session, "someone")
+    assert client.patch(f"/channel/{channel.id}", data={"name": "x"}).status_code == 403
+
+
+def test_update_channel_requires_login(client: TestClient, db_session):
+    channel = _seed_channel_with_video(db_session, "someone")
+    assert client.patch(f"/channel/{channel.id}", data={"name": "x"}).status_code == 401
+
+
+def test_update_channel_unknown_404(auth_client):
+    client, _ = auth_client
+    assert client.patch("/channel/no-such", data={"name": "x"}).status_code == 404
+
+
+def test_update_channel_blank_name_rejected(auth_client, db_session):
+    client, username = auth_client
+    channel = _seed_channel_with_video(db_session, username)
+    assert client.patch(f"/channel/{channel.id}", data={"name": "   "}).status_code == 422
+
+
+def test_update_channel_avatar(auth_client, db_session, patch_presign, monkeypatch):
+    client, username = auth_client
+    channel = _seed_channel_with_video(db_session, username)
+    monkeypatch.setattr(
+        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.png"
+    )
+    res = client.patch(
+        f"/channel/{channel.id}",
+        files={"avatar": ("pic.png", b"\x89PNG", "image/png")},
+    )
+    assert res.status_code == 200
+    assert res.json()["avatar_url"] == f"signed://avatars/{username}.png"
+    db_session.expire_all()
+    assert db_session.get(User, username).avatar_url == f"avatars/{username}.png"
+
+
+def test_get_channel_total_views_sums_videos(client: TestClient, db_session, patch_presign):
+    # 소개 탭의 '총 조회수' — 채널 영상들의 view_count 합.
+    channel = _seed_channel_with_video(db_session, "someone")
+    category = db_session.exec(select(Category)).first()
+    db_session.add(Video(
+        channel_id=channel.id, category_id=category.id, title="두번째",
+        minio_key="videos/v2/1080p.mp4", status="ready", view_count=7,
+    ))
+    db_session.commit()
+
+    res = client.get(f"/channel/{channel.id}", headers=JSON)
+    assert res.status_code == 200
+    assert res.json()["total_views"] == 7  # 첫 영상 0 + 두번째 7

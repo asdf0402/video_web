@@ -4,10 +4,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import FileResponse
 
 from .paths import FRONTEND_DIR
-from ..model import VideoUploadForm, ChannelCreateForm
-from ..model import ChannelCreateOut, ChannelDetailOut, SubscriptionOut
+from ..model import VideoUploadForm, ChannelCreateForm, ChannelUpdateForm
+from ..model import (
+    ChannelCreateOut,
+    ChannelDetailOut,
+    ChannelUpdateOut,
+    PlaylistListOut,
+    SubscriptionOut,
+)
 from ..services import auth
 from ..services import channel as channel_service
+from ..services import playlist as playlist_service
 from ..services import upload as video_service
 from ..data.database_init import SessionDep
 
@@ -39,6 +46,26 @@ def get_channel(
         return channel_service.get_channel_data(session, channel_id, page, current_user)
 
     return FileResponse(FRONTEND_DIR / "channel.html")
+
+
+@router.patch("/channel/{channel_id}", response_model=ChannelUpdateOut)
+def update_channel(
+    channel_id: str,
+    form: Annotated[ChannelUpdateForm, Depends()],
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    # 동기(def) 라우트 → 스레드풀 실행이라 동기 MinIO 업로드가 이벤트 루프를 막지 않는다.
+    return channel_service.update_channel_owned(session, channel_id, current_user, form)
+
+
+@router.get("/channel/{channel_id}/playlists", response_model=PlaylistListOut)
+def get_channel_playlists(
+    channel_id: str,
+    session: SessionDep,
+):
+    # 채널 페이지 재생목록 탭 — 소유자의 공개 재생목록만, 로그인 불필요.
+    return playlist_service.get_channel_public_playlists(session, channel_id)
 
 
 @router.post("/channel/{channel_id}/subscribe", response_model=SubscriptionOut)

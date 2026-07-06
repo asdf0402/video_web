@@ -18,11 +18,11 @@
     </header>
 
     <nav id="nav_under">
-        <button class="category">카테고리</button>
+        <button class="category" data-route="/">카테고리</button>
         <button class="nav-hot-video">핫한 동영상</button>
-        <button class="nav-home">홈</button>
+        <button class="nav-home" data-route="/">홈</button>
         <button class="nav-subscribe">구독</button>
-        <button class="nav-library">라이브러리</button>
+        <button class="nav-library" data-route="/library">라이브러리</button>
     </nav>
 
     <div id="channel-banner" class="a-banner">
@@ -140,6 +140,41 @@
                 <div id="upload-error" class="error-msg" hidden></div>
 
                 <button id="upload-submit" class="submit-btn" type="button">업로드</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 영상 정보 수정 모달 (업로드 모달과 같은 스타일 재사용) -->
+    <div id="edit-modal" class="upload-modal" hidden>
+        <div class="upload-card" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+            <div class="upload-head">
+                <h2 id="edit-title">동영상 정보 수정</h2>
+                <button class="upload-close" type="button" data-action="close-edit" aria-label="닫기">&times;</button>
+            </div>
+
+            <div class="upload-body">
+                <div class="form-field">
+                    <label class="field-label" for="edit-video-title">제목 *</label>
+                    <input class="field-input" type="text" id="edit-video-title" maxlength="100">
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label" for="edit-video-desc">설명</label>
+                    <textarea class="field-input field-textarea" id="edit-video-desc" rows="4"></textarea>
+                </div>
+
+                <div class="form-field">
+                    <label class="field-label" for="edit-video-visibility">공개 범위</label>
+                    <select class="field-input" id="edit-video-visibility">
+                        <option value="public">공개</option>
+                        <option value="unlisted">일부공개</option>
+                        <option value="private">비공개</option>
+                    </select>
+                </div>
+
+                <div id="edit-error" class="error-msg" hidden></div>
+
+                <button id="edit-submit" class="submit-btn" type="button">저장</button>
             </div>
         </div>
     </div>

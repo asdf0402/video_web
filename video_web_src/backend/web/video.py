@@ -3,7 +3,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
 from .paths import FRONTEND_DIR
-from ..model import CommentCreateForm, WatchProgressForm
+from ..model import CommentCreateForm, VideoUpdateForm, WatchProgressForm
 from ..model import (
     CommentListOut,
     CommentOut,
@@ -11,6 +11,7 @@ from ..model import (
     HistoryListOut,
     LikeStateOut,
     PlaybackOut,
+    VideoUpdateOut,
 )
 from ..recommender import config as rec_config
 from ..services import auth
@@ -44,6 +45,7 @@ async def get_videos(
     session: SessionDep,
     page: int = 1,
     seed: str | None = None,
+    category: int | None = None,
     current_user=Depends(auth.get_current_user_optional),
 ):
     # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
@@ -51,9 +53,10 @@ async def get_videos(
     # 정렬 결과가 캐시돼 있으면(페이지네이션) 재계산하지 않으므로 시청기록 조회도 건너뛴다.
     # seed는 개인화 피드의 새로고침별 셔플용 — 프런트가 첫 로드 때 정해 같은 세션의 모든
     # 페이지 요청에 동일하게 보낸다(무한스크롤 일관성). 새로고침하면 새 seed가 와 순서가 바뀐다.
-    watch_history = await _recent_history(current_user)
+    # category(칩 탐색)가 있으면 최신순 필터 경로만 타므로 시청기록 조회를 건너뛴다.
+    watch_history = None if category is not None else await _recent_history(current_user)
     return await run_in_threadpool(
-        video_service.get_videos_feed, session, page, current_user, watch_history, seed
+        video_service.get_videos_feed, session, page, current_user, watch_history, seed, category
     )
 
 
@@ -132,6 +135,17 @@ async def delete_comment(
 ):
     await video_service.delete_video_comment(video_id, comment_id, current_user)
     return Response(status_code=204)
+
+
+@router.patch("/video/{video_id}", response_model=VideoUpdateOut)
+def update_video(
+    video_id: str,
+    form: VideoUpdateForm,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user),
+):
+    # 동기(def) 라우트 → 스레드풀 실행. 소유자 검사·캐시 무효화는 서비스가 담당한다.
+    return video_service.update_video_owned(session, video_id, current_user, form)
 
 
 @router.delete("/video/{video_id}", status_code=204)

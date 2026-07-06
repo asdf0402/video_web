@@ -97,3 +97,17 @@ def test_signup_long_password_rejected(client: TestClient):
 
 def test_signup_invalid_email_rejected(client: TestClient):
     assert client.post("/sign-in", json=_signup_payload(email="bad")).status_code == 422
+
+
+# ── HTML 페이지 라우트 ────────────────────────────────────
+
+def test_library_page_serves_html(client: TestClient):
+    res = client.get("/library")
+    assert res.status_code == 200
+    assert "text/html" in res.headers["content-type"]
+
+
+def test_setting_page_serves_html(client: TestClient):
+    res = client.get("/setting")
+    assert res.status_code == 200
+    assert "text/html" in res.headers["content-type"]

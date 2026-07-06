@@ -33,6 +33,16 @@ class EmailChangeOut(BaseModel):
     email: str  # 변경된 이메일 — 프론트가 프로필 카드를 즉시 갱신하는 데 쓴다.
 
 
+# ── 카테고리 ────────────────────────────────────────────────
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+
+
+class CategoryListOut(BaseModel):
+    categories: list[CategoryOut]
+
+
 # ── 홈 피드 ─────────────────────────────────────────────────
 class VideoCardOut(BaseModel):
     id: str
@@ -93,6 +103,13 @@ class ChannelCreateOut(BaseModel):
     owner_id: str
 
 
+class ChannelUpdateOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    avatar_url: str | None = None
+
+
 class ChannelVideoOut(BaseModel):
     id: str
     title: str
@@ -100,6 +117,9 @@ class ChannelVideoOut(BaseModel):
     views: int
     uploaded_at: datetime | None = None
     status: str
+    # 채널 관리 탭의 수정 모달 프리필용(추가 fetch 없이) — 기본값이라 기존 응답과 호환.
+    description: str = ""
+    visibility: str = "public"
 
 
 class ChannelDetailOut(BaseModel):
@@ -109,6 +129,7 @@ class ChannelDetailOut(BaseModel):
     owner_id: str
     created_at: datetime | None = None
     video_count: int
+    total_views: int = 0  # 채널 전체 조회수 합(소개 탭) — 기본값이라 기존 응답과 호환.
     avatar_url: str | None = None
     subscribe_num: int
     is_owner: bool
@@ -121,6 +142,43 @@ class ChannelDetailOut(BaseModel):
 class SubscriptionOut(BaseModel):
     subscribed: bool
     subscribe_num: int
+
+
+class VideoUpdateOut(BaseModel):
+    id: str
+    title: str
+    description: str
+    visibility: str
+    status: str
+
+
+# ── 재생목록(playlist) ──────────────────────────────────────
+class PlaylistOut(BaseModel):
+    id: int
+    name: str
+    is_public: bool
+    video_count: int
+    contains_video: bool | None = None  # GET /playlists?video= 로 요청했을 때만 채워진다.
+
+
+class PlaylistListOut(BaseModel):
+    playlists: list[PlaylistOut]
+
+
+class PlaylistDetailOut(BaseModel):
+    id: int
+    name: str
+    is_public: bool
+    is_owner: bool
+    video_count: int
+    videos: list[VideoCardOut]
+
+
+class PlaylistVideoStateOut(BaseModel):
+    playlist_id: int
+    video_id: str
+    contains: bool
+    video_count: int
 
 
 # ── 댓글(comment) ───────────────────────────────────────────

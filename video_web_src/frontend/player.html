@@ -16,6 +16,7 @@
         <video id="player-video">
             <source type="video/mp4">
         </video>
+        <div id="player-status-notice" hidden></div>
         <div class="progress-bar">
             <div class="progress-filled"></div>
             <div class="progress-thumb"></div>
@@ -58,9 +59,24 @@
             <button class="action-btn" id="like-btn" type="button" aria-pressed="false">👍 <span id="like-count"></span></button>
             <button class="action-btn">👎</button>
             <button class="action-btn">공유</button>
-            <button class="action-btn">저장</button>
+            <button class="action-btn" id="save-btn" type="button">저장</button>
         </div>
         <p class="video-description"></p>
+    </div>
+
+    <!-- 재생목록 저장 모달: 저장 버튼 클릭 시 내 재생목록 체크 리스트 + 인라인 생성 -->
+    <div class="save-modal" id="save-modal" hidden>
+        <div class="save-card" role="dialog" aria-modal="true" aria-labelledby="save-title">
+            <div class="save-head">
+                <h2 id="save-title">재생목록에 저장</h2>
+                <button type="button" class="save-close" id="save-close" aria-label="닫기">✕</button>
+            </div>
+            <ul class="save-list" id="save-playlist-list"></ul>
+            <div class="save-create">
+                <input type="text" id="save-new-name" placeholder="새 재생목록 이름" maxlength="100">
+                <button type="button" id="save-create-btn">만들기</button>
+            </div>
+        </div>
     </div>
 
     <div class="comment">       <!--댓글창-->

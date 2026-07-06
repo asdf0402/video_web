@@ -12,8 +12,12 @@ let totalVideos = Infinity;
 // 비례 샘플링에 사용). 개인화 모델이 없으면 백엔드가 seed를 무시한다.
 const FEED_SEED = (window.crypto?.randomUUID?.() ?? String(Math.random())).slice(0, 16);
 
+// 현재 선택된 카테고리 id(null = 전체). 칩 클릭으로 바뀌면 그리드를 비우고 1페이지부터 다시 불러온다.
+let currentCategory = null;
+
 const grid = document.querySelector('#video-grid');
 const scrollEndEl = document.querySelector('#scroll-end');
+const chipBar = document.querySelector('#category-chips');
 
 function showToast(msg) {
     const t = document.createElement('div');
@@ -94,7 +98,9 @@ async function loadMore() {
     if (isLoading || grid.children.length >= totalVideos) return;
     isLoading = true;
     try {
-        const res = await fetch(`/videos?page=${currentPage}&seed=${encodeURIComponent(FEED_SEED)}`);
+        const categoryParam = currentCategory != null
+            ? `&category=${encodeURIComponent(currentCategory)}` : '';
+        const res = await fetch(`/videos?page=${currentPage}&seed=${encodeURIComponent(FEED_SEED)}${categoryParam}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.total !== undefined) totalVideos = data.total;
@@ -118,9 +124,47 @@ document.querySelector('#search-bar').addEventListener('keydown', (e) => {
     }
 });
 
+// ── Category chips ─────────────────────────────────────────────
+async function loadCategories() {
+    try {
+        const res = await fetch('/categories');
+        if (!res.ok) return;
+        const data = await res.json();
+        const chips = ['<button class="chip active" type="button">전체</button>'];
+        for (const c of data.categories) {
+            chips.push(`<button class="chip" type="button" data-category-id="${esc(c.id)}">${esc(c.name)}</button>`);
+        }
+        chipBar.innerHTML = chips.join('');
+    } catch {
+        /* 칩 바 없이도 홈 피드는 동작한다 */
+    }
+}
+
+chipBar.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip || chip.classList.contains('active')) return;
+    chipBar.querySelector('.chip.active')?.classList.remove('active');
+    chip.classList.add('active');
+    const id = chip.dataset.categoryId;
+    currentCategory = id != null ? Number(id) : null;
+    // 그리드/페이지네이션 리셋 후 새 필터로 1페이지부터 다시 로드.
+    grid.innerHTML = '';
+    currentPage = 1;
+    totalVideos = Infinity;
+    loadMore();
+});
+
+// 하단 '카테고리' 버튼: 칩 바가 화면 상단에 항상 떠 있으므로 맨 위로 스크롤만 한다.
 document.querySelector('.category').addEventListener('click', () => {
-    // TODO: open category filter panel
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+// ── Bottom nav routing (data-route가 있는 버튼만) ──────────────
+document.getElementById('nav_under').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-route]');
+    if (btn) location.href = btn.dataset.route;
 });
 
 // ── Boot ───────────────────────────────────────────────────────
+loadCategories();
 loadMore();

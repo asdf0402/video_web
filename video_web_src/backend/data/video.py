@@ -43,6 +43,21 @@ def increment_view_count(video_id: str):
         session.commit()
 
 
+def update_video_fields(session: Session, video: Video, *, title: str | None = None,
+                        description: str | None = None, visibility: str | None = None) -> Video:
+    """None이 아닌 필드만 갱신한다(PATCH). 커밋 후 갱신된 행을 반환한다."""
+    if title is not None:
+        video.title = title
+    if description is not None:
+        video.description = description
+    if visibility is not None:
+        video.visibility = visibility
+    session.add(video)
+    session.commit()
+    session.refresh(video)
+    return video
+
+
 def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
     return session.exec(
         select(VideoVariant)
@@ -91,16 +106,27 @@ def get_channel_video_ids(session: Session, channel_id: str) -> list[str]:
     return session.exec(select(Video.id).where(Video.channel_id == channel_id)).all()
 
 
-def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12):
+def get_channel_total_views(session: Session, channel_id: str) -> int:
+    """채널 전체 영상의 조회수 합(채널 소개 탭의 '총 조회수'용)."""
+    return session.exec(
+        select(func.coalesce(func.sum(Video.view_count), 0))
+        .where(Video.channel_id == channel_id)
+    ).one()
+
+
+def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12,
+                           category_id: int | None = None):
     offset = (page - 1) * page_size
     # 처리 완료(ready)된 공개 영상만 노출한다(처리중/실패 영상은 홈에서 숨김).
+    conditions = [Video.visibility == "public", Video.status == "ready"]
+    if category_id is not None:
+        conditions.append(Video.category_id == category_id)
     total = session.exec(
-        select(func.count(Video.id))
-        .where(Video.visibility == "public", Video.status == "ready")
+        select(func.count(Video.id)).where(*conditions)
     ).one()
     videos = session.exec(
         select(Video)
-        .where(Video.visibility == "public", Video.status == "ready")
+        .where(*conditions)
         .order_by(Video.uploaded_at.desc())
         .offset(offset)
         .limit(page_size)

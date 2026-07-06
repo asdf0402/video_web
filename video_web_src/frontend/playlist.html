@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>video_web - 재생목록</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/index.css">
+    <link rel="stylesheet" href="/static/playlist.css">
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+
+    <header>
+        <label for="search-bar" class="visually-hidden">검색</label>
+        <input type="search" id="search-bar" placeholder="검색...">
+    </header>
+
+    <section class="playlist-head">
+        <h1 id="playlist-name"></h1>
+        <span id="playlist-meta"></span>
+        <button id="playlist-delete" type="button" hidden>재생목록 삭제</button>
+    </section>
+
+    <main id="video-grid"></main>
+    <p id="playlist-empty" hidden>재생목록에 담긴 영상이 없습니다.</p>
+
+    <script src="/static/auth.js"></script>
+    <script src="/static/playlist.js"></script>
+</body>
+</html>
