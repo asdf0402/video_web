@@ -1,10 +1,10 @@
-"""공개 데이터셋 EDA — 데이터셋 개요 + raw 표 파일의 head/info/컬럼 설명 출력.
+"""공개 데이터셋 EDA — 데이터셋 개요 + raw 표 파일의 info/컬럼 설명/head/describe 출력.
 
   python -m ml.benchmarks.eda --dataset kuairand
 
 데이터셋마다 컬럼이 완전히 다르므로 --dataset 값으로 분기해 데이터셋별 함수를 호출한다.
 각 함수는 데이터셋 개요를 먼저 소개한 뒤, raw 폴더(ml/benchmarks/<dataset>/raw) 밑
-각 표 파일의 head() / info() / 컬럼 설명을 차례로 출력한다.
+각 표 파일의 info() / 컬럼 설명 / head() / describe()를 차례로 출력한다.
 지금은 KuaiRand만 구현, 나머지는 스텁.
 """
 
@@ -42,15 +42,15 @@ def _read_csv(f: Path) -> pd.DataFrame:
 
 def _peek(f: Path, df: pd.DataFrame, raw_dir: Path, col_desc: dict[str, str]) -> None:
     print(f"\n{'=' * 78}\n# {f.relative_to(raw_dir)}   (shape={df.shape[0]:,}×{df.shape[1]})\n{'=' * 78}")
-    print("[head] (전치: 행=컬럼, 열=샘플 5건)")
-    print(df.head().T)
-    print("\n[info]")
+    print("[info]")
     df.info()
-    print("\n[describe] (전치: 행=컬럼, 열=통계)")
-    print(df.describe(include="all").T)
     print("\n[columns — 설명]")
     for c in df.columns:
         print(f"  {c:<28} {col_desc.get(c, '(설명 없음)')}")
+    print("\n[head] (전치: 행=컬럼, 열=샘플 5건)")
+    print(df.head().T)
+    print("\n[describe] (전치: 행=컬럼, 열=통계)")
+    print(df.describe(include="all").T)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ KUAIRAND_OVERVIEW = """\
   · 유저 피처      user_features_pure.csv          — 활동성/팔로우·팬 수/가입일/익명 onehot 등
   · 영상 피처      video_features_basic_pure.csv(기본 메타) + _statistic_pure.csv(집계 통계)
 
-이 EDA는 위 각 CSV에 대해 head() / info() / 컬럼 설명을 차례로 출력한다."""
+이 EDA는 위 각 CSV에 대해 info() / 컬럼 설명 / head() / describe()를 차례로 출력한다."""
 
 KUAIRAND_LOG_COLS = {
     "user_id": "유저 ID",
@@ -200,10 +200,11 @@ def _print_kuairand_pipeline() -> None:
     """raw CSV → 표준 포맷 → 모델 입력 벡터로 이어지는 변환 계약을 설명한다.
 
     head/info만으로는 "이 컬럼들이 결국 어떻게 모델에 들어가는지"가 안 보이므로,
-    data.py(로더)와 benchmark.py(학습)가 따르는 매핑을 한곳에 풀어 적는다. 차원 숫자는
-    recommender.config 상수에서 직접 가져와(하드코딩 금지) 코드와 항상 일치시킨다.
+    data.py(로더)와 benchmark.py(학습)가 따르는 매핑을 한곳에 풀어 적는다. 임베딩 차원은
+    recommender.config 상수에서 직접 가져온다(하드코딩 금지). 단, 카테고리 종수에 묶인
+    차원(user_base/weights/타워 입력)은 벤치마크가 데이터셋 네이티브 태그 vocab에서 런타임에
+    도출하므로(KuaiRand ≈ 43종), 여기서는 config의 15-슬롯 고정값이 아니라 'K(=태그종수+1)'로 적는다.
     """
-    cat_n = config.ACTIVE_CATEGORY_COUNT
     bar = "─" * 78
     print(f"\n{'=' * 78}\n# 피처 엔지니어링 — raw 컬럼 → 표준 포맷 → 모델 입력\n{'=' * 78}")
 
@@ -218,7 +219,7 @@ def _print_kuairand_pipeline() -> None:
     print("    is_like == 1           → (user_id, video_id) 좋아요 쌍")
     print("  표준 videos (아이템 메타):  basic + statistic CSV merge")
     print("    author_id              → channel_id")
-    print(f"    tag(콤마, 첫 값)        → category_index  (int(tag) % {cat_n}, 15슬롯 합성 매핑)")
+    print("    tag(콤마, 첫 값)        → category  (네이티브 태그 토큰 그대로; build_vocabs가 1..C 인덱싱, 0=unknown)")
     print("    video_duration / 1000  → duration_sec")
     print("    play_cnt               → view_count   (없으면 로그 등장 횟수로 집계)")
     print("    like_cnt               → like_count   (없으면 로그 is_like 합으로 집계)")
@@ -228,25 +229,25 @@ def _print_kuairand_pipeline() -> None:
     print("  ID는 nn.Embedding이 담당(학습 vocab, 0=pad/unknown):")
     print(f"    video_id  → video_emb   ({config.VIDEO_EMB_DIM}d)")
     print(f"    channel_id→ channel_emb ({config.CHANNEL_EMB_DIM}d)")
-    print(f"    category_index → category_emb ({config.CATEGORY_EMB_DIM}d)")
+    print(f"    category  → category_emb ({config.CATEGORY_EMB_DIM}d, 테이블 크기 K=태그종수+1)")
     print("  수치 피처(features.item_numeric / seed_numeric, 모두 log1p):")
     print(f"    item_numeric = [log1p(view), log1p(like), log1p(duration)]  ({config.ITEM_NUMERIC_DIM}d)")
     print(f"    seed_numeric = [log1p(view), log1p(like)]                   ({config.SEED_NUMERIC_DIM}d)")
-    print("  유저 피처:")
-    print(f"    user_base(features.user_base_feature_vector) = 좋아요 카테고리 히스토그램({cat_n}, 정규화)")
-    print(f"                                                   ⊕ log1p(좋아요 수)  = {config.USER_BASE_FEATURE_DIM}d")
-    print(f"    weights = 카테고리 가중치 {cat_n}d (벤치마크엔 슬라이더 없음 → 균등 {config.WEIGHT_DEFAULT} 고정)")
+    print("  유저 피처(차원은 카테고리 종수 K에 묶임 — 데이터에서 도출):")
+    print("    user_base(data.user_base_vector) = 좋아요 카테고리 히스토그램(K, 정규화)")
+    print("                                                   ⊕ log1p(좋아요 수)  = (K+1)d")
+    print(f"    weights = 카테고리 가중치 Kd (벤치마크엔 슬라이더 없음 → 균등 {config.WEIGHT_DEFAULT} 고정)")
     print("    history = 최근 시청 video_emb 평균 풀링(features.pad_history로 길이 "
           f"{config.MAX_WATCH_HISTORY} 패딩)")
 
     print("\n[3] 최종 타워/DNN 입력 (임베딩 concat 후 차원)")
     print(bar)
     print(f"    Item 타워  = video_emb ⊕ channel_emb ⊕ category_emb ⊕ item_numeric "
-          f"= {config.ITEM_TOWER_INPUT_DIM}d")
-    print(f"    Query 타워 = seed(zero, 홈피드) ⊕ history평균 ⊕ user_base ⊕ weights "
-          f"= {config.QUERY_TOWER_INPUT_DIM}d")
-    print(f"    RankingDNN = 후보 item(임베딩 ⊕ numeric) ⊕ history평균 ⊕ user_base ⊕ weights "
-          f"= {config.RANKING_INPUT_DIM}d")
+          f"= {config.ITEM_TOWER_INPUT_DIM}d (카테고리 종수와 무관)")
+    print("    Query 타워 = seed(zero, 홈피드) ⊕ history평균 ⊕ user_base(K+1) ⊕ weights(K)  "
+          "= 데이터 의존(K로 도출)")
+    print("    RankingDNN = 후보 item(임베딩 ⊕ numeric) ⊕ history평균 ⊕ user_base(K+1) ⊕ weights(K)  "
+          "= 데이터 의존(K로 도출)")
     print("  → 검색(TwoTower): query·item 내적으로 후보 정렬 / 랭킹(DNN): exp(logit)=기대 시청시간")
 
 
@@ -280,7 +281,7 @@ KUAIREC_OVERVIEW = """\
 ⚠️ 주의: big_matrix.csv는 약 1.1GB(1,250만 행)이라 전체를 읽어 info()를 내는 데
 수십 초 + 수 GB 메모리가 걸릴 수 있다(small_matrix도 388MB). 잠시 기다릴 것.
 
-이 EDA는 위 각 CSV에 대해 head() / info() / 컬럼 설명을 차례로 출력한다."""
+이 EDA는 위 각 CSV에 대해 info() / 컬럼 설명 / head() / describe()를 차례로 출력한다."""
 
 KUAIREC_MATRIX_COLS = {  # big_matrix.csv, small_matrix.csv 공통
     "user_id": "유저 ID",

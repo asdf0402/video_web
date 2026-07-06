@@ -5,17 +5,20 @@
 그러면 benchmark.py의 학습/평가 코드는 데이터셋과 무관하게 동작한다(`if dataset == ...` 분기 없음).
 
 표준 스키마:
-  - videos:  video_id, channel_id, category_index, duration_sec, view_count, like_count
+  - videos:  video_id, channel_id, category, duration_sec, view_count, like_count
   - history: user_id, video_id, position_sec, watched_at   (시청 시퀀스/랭킹 라벨의 원천)
   - likes:   user_id, video_id                              (좋아요 쌍 + user_base 히스토그램)
 
-모든 ID는 **문자열**로 정규화한다. 카테고리는 데이터셋 고유 태그를 15슬롯으로 결정적 매핑한다
-(임베딩/히스토그램 입력일 뿐 — 앱의 한국어 카테고리 의미와는 무관, 오프라인 벤치마크용 합성값).
-모델/피처 정의는 앱과 동일한 recommender.* 를 그대로 재사용한다.
+모든 ID는 **문자열**로 정규화한다. `category`는 데이터셋 고유 태그 토큰을 그대로 싣고
+(앱의 한국어 카테고리 의미와는 무관, 오프라인 벤치마크용 원시 태그), build_vocabs가 결정적
+vocab으로 인덱싱해 그 종수(KuaiRand ≈ 43)만큼 임베딩한다 — 15슬롯 modulo 해싱은 쓰지 않는다.
+user_base 히스토그램/weights 차원도 같은 카테고리 종수에 맞춘다.
+모델/피처 정의는 앱과 동일한 recommender.* 를 그대로 재사용한다(차원만 인자로 덮어쓴다).
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -24,25 +27,29 @@ from video_web_src.backend.recommender import config, features
 
 from .eda import _read_csv  # C 파서 → python 엔진 폴백 재사용
 
-# 카테고리 가중치: 벤치마크엔 유저 슬라이더가 없으므로 균등(중립) 고정.
-NEUTRAL_WEIGHTS = [config.WEIGHT_DEFAULT] * config.ACTIVE_CATEGORY_COUNT
-WEIGHTS_NORM = config.normalize_weights(NEUTRAL_WEIGHTS)
-ZERO_HIST = [0] * config.ACTIVE_CATEGORY_COUNT
+UNKNOWN_CATEGORY = "unknown"  # 결측/파싱불가 태그 토큰(vocab 0 = unknown/pad에 매핑)
 
 
-def tag_to_category_index(tag) -> int:
-    """데이터셋 태그/카테고리 id(정수 또는 콤마 구분 문자열의 첫 값) → 15슬롯 인덱스.
+def first_category_token(tag) -> str:
+    """데이터셋 태그(정수 또는 콤마 구분 문자열) → 네이티브 카테고리 토큰(문자열).
 
-    의미 매핑이 아니라 결정적 해싱(modulo)이다. 일관되기만 하면 벤치마크엔 충분하다.
-    파싱 불가/결측은 '미분류' 인덱스로 보낸다.
+    콤마 구분이면 첫 값만 쓴다(영상당 대표 카테고리 1개). modulo 해싱 없이 원시 토큰을
+    그대로 두고, build_vocabs가 결정적 vocab으로 인덱싱한다. 결측/공백은 UNKNOWN으로.
     """
     if tag is None or (isinstance(tag, float) and pd.isna(tag)):
-        return config.category_index(config.DEFAULT_CATEGORY)
+        return UNKNOWN_CATEGORY
     first = str(tag).split(",")[0].strip()
-    try:
-        return int(float(first)) % config.ACTIVE_CATEGORY_COUNT
-    except (ValueError, TypeError):
-        return config.category_index(config.DEFAULT_CATEGORY)
+    return first or UNKNOWN_CATEGORY
+
+
+def neutral_weights(num_categories: int) -> list[float]:
+    """벤치마크엔 유저 슬라이더가 없으므로 균등(중립) 가중치(길이=num_categories, 0~1 정규화)."""
+    return config.normalize_weights([config.WEIGHT_DEFAULT] * num_categories)
+
+
+def zero_hist(num_categories: int) -> list[int]:
+    """좋아요 없는 유저용 0 히스토그램(길이=num_categories)."""
+    return [0] * num_categories
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -104,7 +111,7 @@ def _kuairand_videos(raw_dir: Path, logs: pd.DataFrame) -> pd.DataFrame:
         if "author_id" in meta:
             meta["channel_id"] = meta["author_id"].fillna(0).astype("int64").astype(str)
         if "tag" in meta:
-            meta["category_index"] = meta["tag"].map(tag_to_category_index)
+            meta["category"] = meta["tag"].map(first_category_token)
         if "video_duration" in meta:
             meta["duration_sec"] = meta["video_duration"].fillna(0) / 1000.0
         videos = videos.merge(meta.drop(columns=[c for c in ("author_id", "tag", "video_duration") if c in meta]),
@@ -122,15 +129,14 @@ def _kuairand_videos(raw_dir: Path, logs: pd.DataFrame) -> pd.DataFrame:
     log_likes = logs.get("is_like", pd.Series(0, index=logs.index)).groupby(logs["video_id"]).sum().rename("log_likes")
     videos = videos.merge(log_views, on="video_id", how="left").merge(log_likes, on="video_id", how="left")
 
-    default_cat = config.category_index(config.DEFAULT_CATEGORY)
     videos["channel_id"] = videos.get("channel_id", pd.Series(dtype="object")).fillna("0").astype(str)
-    videos["category_index"] = videos.get("category_index", pd.Series(dtype="float")).fillna(default_cat).astype(int)
+    videos["category"] = videos.get("category", pd.Series(dtype="object")).fillna(UNKNOWN_CATEGORY).astype(str)
     videos["duration_sec"] = videos.get("duration_sec", pd.Series(dtype="float")).fillna(0.0)
     pc = videos["play_cnt"] if "play_cnt" in videos else pd.Series(pd.NA, index=videos.index)
     lc = videos["like_cnt"] if "like_cnt" in videos else pd.Series(pd.NA, index=videos.index)
     videos["view_count"] = pc.fillna(videos["log_views"]).fillna(0).astype("int64")
     videos["like_count"] = lc.fillna(videos["log_likes"]).fillna(0).astype("int64")
-    return videos[["video_id", "channel_id", "category_index", "duration_sec", "view_count", "like_count"]]
+    return videos[["video_id", "channel_id", "category", "duration_sec", "view_count", "like_count"]]
 
 
 def _stub_loader(name: str):
@@ -158,17 +164,24 @@ def load_dataset(name: str, raw_dir: Path, sample: int | None = None):
 # ─────────────────────────────────────────────────────────────────────────────
 # 공통 헬퍼 (데이터셋 무관)
 # ─────────────────────────────────────────────────────────────────────────────
-def build_vocabs(videos: pd.DataFrame) -> tuple[dict[str, int], dict[str, int]]:
-    """정렬된 ID를 1-base 인덱스로(0=pad/unknown). 결정적이라 재실행해도 동일."""
+def build_vocabs(videos: pd.DataFrame) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+    """정렬된 ID/카테고리 토큰을 1-base 인덱스로(0=pad/unknown). 결정적이라 재실행해도 동일.
+
+    반환: (video_vocab, channel_vocab, category_vocab). category_vocab은 네이티브 태그 토큰을
+    종수(KuaiRand ≈ 43)만큼 인덱싱한다 — 임베딩 테이블·히스토그램·weights 차원의 단일 소스.
+    """
     vids = sorted(videos["video_id"].astype(str).unique())
     chans = sorted(videos["channel_id"].astype(str).unique())
+    cats = sorted(videos["category"].astype(str).unique())
     video_vocab = {v: i + 1 for i, v in enumerate(vids)}
     channel_vocab = {c: i + 1 for i, c in enumerate(chans)}
-    return video_vocab, channel_vocab
+    category_vocab = {c: i + 1 for i, c in enumerate(cats)}
+    return video_vocab, channel_vocab, category_vocab
 
 
 def build_item_index(videos: pd.DataFrame, video_vocab: dict[str, int],
-                     channel_vocab: dict[str, int]) -> dict[str, dict]:
+                     channel_vocab: dict[str, int],
+                     category_vocab: dict[str, int]) -> dict[str, dict]:
     """video_id → {v, c, cat, num, seed_num} (모델 입력에 바로 쓰는 인덱스/피처 묶음)."""
     item: dict[str, dict] = {}
     for row in videos.itertuples(index=False):
@@ -176,7 +189,7 @@ def build_item_index(videos: pd.DataFrame, video_vocab: dict[str, int],
         item[vid] = {
             "v": video_vocab.get(vid, 0),
             "c": channel_vocab.get(str(row.channel_id), 0),
-            "cat": int(row.category_index),
+            "cat": category_vocab.get(str(row.category), 0),
             "num": features.item_numeric(row.view_count, row.like_count, row.duration_sec),
             "seed_num": features.seed_numeric(row.view_count, row.like_count),
             "video_id": vid,
@@ -218,13 +231,33 @@ def user_sequences(history: pd.DataFrame, item: dict[str, dict]) -> dict[str, li
     return seqs
 
 
-def like_category_histograms(videos: pd.DataFrame, likes: pd.DataFrame) -> dict[str, list[int]]:
-    """user_id → 좋아요한 영상의 카테고리 히스토그램(15차원). user_base 피처의 입력."""
-    cat_of = {str(v): int(c) for v, c in zip(videos["video_id"], videos["category_index"])}
+def like_category_histograms(videos: pd.DataFrame, likes: pd.DataFrame,
+                             category_vocab: dict[str, int],
+                             num_categories: int) -> dict[str, list[int]]:
+    """user_id → 좋아요한 영상의 카테고리 히스토그램(길이=num_categories). user_base 피처의 입력.
+
+    카테고리 인덱스는 build_item_index와 동일한 category_vocab(0=unknown)을 쓴다.
+    """
+    cat_of = {str(v): category_vocab.get(str(c), 0) for v, c in zip(videos["video_id"], videos["category"])}
     hist: dict[str, list[int]] = {}
     for uid, vid in zip(likes["user_id"].astype(str), likes["video_id"].astype(str)):
         c = cat_of.get(vid)
         if c is None:
             continue
-        hist.setdefault(uid, [0] * config.ACTIVE_CATEGORY_COUNT)[c] += 1
+        hist.setdefault(uid, [0] * num_categories)[c] += 1
     return hist
+
+
+def user_base_vector(like_category_counts: list[int]) -> list[float]:
+    """좋아요 카테고리 히스토그램(정규화) ⊕ log1p(총 좋아요 수). 길이 = len(counts)+1.
+
+    recommender.features.user_base_feature_vector와 같은 계약이지만, 그쪽은 zero 케이스를
+    config.ACTIVE_CATEGORY_COUNT(15)로 고정하므로 네이티브 카테고리 수(43)를 못 쓴다.
+    벤치마크는 입력 길이를 그대로 따르는 이 로컬 버전을 쓴다(프로덕션 피처는 불변).
+    """
+    total = sum(like_category_counts)
+    if total > 0:
+        hist = [c / total for c in like_category_counts]
+    else:
+        hist = [0.0] * len(like_category_counts)
+    return hist + [math.log1p(total)]

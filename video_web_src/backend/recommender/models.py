@@ -53,14 +53,22 @@ class TwoTower(nn.Module):
     def __init__(self, num_videos: int, num_channels: int,
                  num_categories: int = config.ACTIVE_CATEGORY_COUNT,
                  hidden_dims: list[int] | None = None,
-                 embedding_dim: int = config.EMBEDDING_DIM):
+                 embedding_dim: int = config.EMBEDDING_DIM,
+                 user_base_dim: int = config.USER_BASE_FEATURE_DIM,
+                 weight_dim: int = config.CATEGORY_WEIGHT_DIM):
         super().__init__()
         hidden_dims = list(hidden_dims or config.TOWER_HIDDEN_DIMS[:-1]) + [embedding_dim]
         self.video_emb = nn.Embedding(num_videos, config.VIDEO_EMB_DIM, padding_idx=0)
         self.channel_emb = nn.Embedding(num_channels, config.CHANNEL_EMB_DIM, padding_idx=0)
         self.category_emb = nn.Embedding(num_categories, config.CATEGORY_EMB_DIM)
+        # user_base/weight 차원은 기본값이 config과 동일 → 프로덕션 호출은 불변. 벤치마크가
+        # 데이터셋 네이티브 카테고리 수로 덮어쓸 때만 query 타워 입력 폭이 바뀐다.
+        query_input_dim = (
+            config.VIDEO_EMB_DIM + config.CHANNEL_EMB_DIM + config.CATEGORY_EMB_DIM
+            + config.SEED_NUMERIC_DIM + config.VIDEO_EMB_DIM + user_base_dim + weight_dim
+        )
         self.item_net = _build_mlp(config.ITEM_TOWER_INPUT_DIM, hidden_dims)
-        self.query_net = _build_mlp(config.QUERY_TOWER_INPUT_DIM, hidden_dims)
+        self.query_net = _build_mlp(query_input_dim, hidden_dims)
 
     def embed_items(self, video_idx, channel_idx, cat_idx, numeric) -> torch.Tensor:
         x = torch.cat([
@@ -94,13 +102,19 @@ class RankingDNN(nn.Module):
 
     def __init__(self, num_videos: int, num_channels: int,
                  num_categories: int = config.ACTIVE_CATEGORY_COUNT,
-                 hidden_dims: list[int] | None = None):
+                 hidden_dims: list[int] | None = None,
+                 user_base_dim: int = config.USER_BASE_FEATURE_DIM,
+                 weight_dim: int = config.CATEGORY_WEIGHT_DIM):
         super().__init__()
         hidden_dims = list(hidden_dims or config.RANKING_HIDDEN_DIMS)
         self.video_emb = nn.Embedding(num_videos, config.VIDEO_EMB_DIM, padding_idx=0)
         self.channel_emb = nn.Embedding(num_channels, config.CHANNEL_EMB_DIM, padding_idx=0)
         self.category_emb = nn.Embedding(num_categories, config.CATEGORY_EMB_DIM)
-        self.net = _build_mlp(config.RANKING_INPUT_DIM, hidden_dims, out_dim=1)
+        # 기본값 = config → 프로덕션 불변. 벤치마크만 네이티브 카테고리 수로 입력 폭을 덮어쓴다.
+        ranking_input_dim = (
+            config.ITEM_TOWER_INPUT_DIM + config.VIDEO_EMB_DIM + user_base_dim + weight_dim
+        )
+        self.net = _build_mlp(ranking_input_dim, hidden_dims, out_dim=1)
 
     def forward(self, cand_video_idx, cand_channel_idx, cand_cat_idx, cand_numeric,
                 hist_video_idx, hist_mask, user_base, weights) -> torch.Tensor:
