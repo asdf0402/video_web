@@ -17,6 +17,10 @@ class ChannelAlreadyExists(Exception):
     """한 사용자당 채널은 하나 — 이미 채널이 있는데 또 만들려 할 때 발생."""
 
 
+class ObjectTooLarge(Exception):
+    """업로드 스트림이 허용 상한(max_bytes)을 초과했을 때 발생(HTTP 매핑은 services가 담당)."""
+
+
 class VideoDeletionError(Exception):
     """영상 삭제 중 한 저장소(MinIO/MongoDB/PostgreSQL) 정리가 실패했을 때 발생.
 

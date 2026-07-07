@@ -1,5 +1,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+/* hidden 속성이 author 스타일에 덮이지 않도록 강제한다(index.css와 동일한 안전망). */
+[hidden] { display: none !important; }
+
 :root {
     --bg: #f7f7f7;
     --surface: #ffffff;

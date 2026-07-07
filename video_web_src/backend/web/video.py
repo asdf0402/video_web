@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
@@ -43,9 +43,11 @@ async def _recent_history(current_user):
 @router.get("/videos", response_model=FeedOut)
 async def get_videos(
     session: SessionDep,
-    page: int = 1,
+    # ge=1: 0/음수 page는 음수 OFFSET(SQL 오류)이나 잘못된 슬라이스(개인화 피드)가 되므로
+    # 422로 선차단한다. category id도 1부터 시작하는 자동증가 PK.
+    page: int = Query(1, ge=1),
     seed: str | None = None,
-    category: int | None = None,
+    category: int | None = Query(None, ge=1),
     current_user=Depends(auth.get_current_user_optional),
 ):
     # 로그인 시 시청기록(Mongo)은 event loop에서 await로 조회하고, 동기 DB/torch 작업은
@@ -69,6 +71,10 @@ async def get_video_playback(
     request: Request,
     session: SessionDep,
     background_tasks: BackgroundTasks,
+    # count=0: 조회로 세지 않는 재조회 — 플레이어의 presigned URL 만료 복구
+    # (refreshAndResume)와 처리상태 폴링(pollUntilReady)이 쓴다. 새 시청이 아니라
+    # 같은 시청의 연장이므로 조회수 증가와 시청기록(추천 재계산) 둘 다 건너뛴다.
+    count: int = Query(1),
     current_user=Depends(auth.get_current_user_optional),
 ):
     # JSON 요청(player.js의 fetch)에는 재생 데이터를, 브라우저 내비게이션에는 플레이어
@@ -79,7 +85,7 @@ async def get_video_playback(
     # 이어볼 위치(resume_position_sec)는 응답에 포함해 단일 요청으로 내려준다.
     data = await video_service.get_playback_with_resume(session, video_id, current_user)
     # 조회수·시청기록은 응답 경로에서 분리해 background로 집계한다(ready 영상만).
-    if data.get("status") == "ready":
+    if data.get("status") == "ready" and count != 0:
         background_tasks.add_task(video_data.increment_view_count, video_id)  # 로그인 무관 집계
         if current_user is not None:
             # 재생 데이터에 이미 있는 영상 메타(채널/카테고리/길이)를 함께 기록(추가 쿼리 없음).
@@ -114,7 +120,8 @@ async def get_comments(
     session: SessionDep,
     current_user=Depends(auth.get_current_user_optional),
 ):
-    return await video_service.get_video_comments(session, video_id)
+    # 비공개/비ready 영상의 댓글 유출 방지 — 서비스가 시청 가능 여부를 검사한다.
+    return await video_service.get_video_comments(session, video_id, current_user)
 
 
 @router.post("/video/{video_id}/comments", status_code=201, response_model=CommentOut)
@@ -124,7 +131,7 @@ async def add_comment(
     session: SessionDep,
     current_user=Depends(auth.get_current_user),
 ):
-    return await video_service.add_video_comment(session, video_id, current_user.id, form.text)
+    return await video_service.add_video_comment(session, video_id, current_user, form.text)
 
 
 @router.delete("/video/{video_id}/comments/{comment_id}", status_code=204)

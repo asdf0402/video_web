@@ -3,6 +3,7 @@
 웹 계층은 가중치 입력 검증과 페이로드 구성을 여기서 처리한다(데이터 계층은 클린 입력 가정).
 """
 
+import logging
 import math
 import os
 
@@ -14,8 +15,28 @@ from ..data import recommend as recommend_data
 from ..recommender import config as rec_config
 from ..recommender import features
 
+log = logging.getLogger(__name__)
+
+
+def _load_temperature() -> float:
+    """env RECOMMEND_TEMPERATURE를 파싱한다. 0 이하/비숫자/비유한 값은 기본값으로 폴백 —
+    T=0이면 softmax의 w/T가 ZeroDivisionError로 개인화 피드 전체가 500이 되기 때문."""
+    raw = os.getenv("RECOMMEND_TEMPERATURE")
+    if raw is None:
+        return rec_config.DEFAULT_RERANK_TEMPERATURE
+    try:
+        t = float(raw)
+    except ValueError:
+        t = 0.0
+    if not math.isfinite(t) or t <= 0:
+        log.warning("RECOMMEND_TEMPERATURE=%r 은 유효하지 않아 기본값 %s 을 사용합니다.",
+                    raw, rec_config.DEFAULT_RERANK_TEMPERATURE)
+        return rec_config.DEFAULT_RERANK_TEMPERATURE
+    return t
+
+
 # 카테고리 재랭킹 softmax 온도(T). 기본 3.0, env로 조정 가능(재학습 불필요).
-RECOMMEND_TEMPERATURE = float(os.getenv("RECOMMEND_TEMPERATURE", str(rec_config.DEFAULT_RERANK_TEMPERATURE)))
+RECOMMEND_TEMPERATURE = _load_temperature()
 
 
 def softmax_category_multipliers(weights: list[int], T: float = RECOMMEND_TEMPERATURE) -> list[float]:

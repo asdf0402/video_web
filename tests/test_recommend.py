@@ -57,6 +57,32 @@ def test_category_index_by_id(db_session: Session):
     assert mapping[foreign.id] == N - 1            # 미지 카테고리 → 미분류 인덱스
 
 
+# ── softmax 온도(T) 파싱 ─────────────────────────────────
+# T=0이 softmax의 w/T에서 ZeroDivisionError → 개인화 피드 전체 500이 되는 회귀 방지.
+
+def test_load_temperature_valid(monkeypatch):
+    monkeypatch.setenv("RECOMMEND_TEMPERATURE", "2.5")
+    assert recommend_service._load_temperature() == 2.5
+
+
+def test_load_temperature_unset_uses_default(monkeypatch):
+    monkeypatch.delenv("RECOMMEND_TEMPERATURE", raising=False)
+    assert recommend_service._load_temperature() == config.DEFAULT_RERANK_TEMPERATURE
+
+
+def test_load_temperature_invalid_falls_back(monkeypatch):
+    for bad in ("0", "-1", "abc", "nan", "inf"):
+        monkeypatch.setenv("RECOMMEND_TEMPERATURE", bad)
+        assert recommend_service._load_temperature() == config.DEFAULT_RERANK_TEMPERATURE
+
+
+def test_get_recommender_returns_same_singleton():
+    # 이중 검사 잠금 싱글턴 — 연속 호출이 같은 객체를 돌려줘야 한다.
+    from video_web_src.backend.recommender import serving
+
+    assert serving.get_recommender() is serving.get_recommender()
+
+
 # ── 데이터/서비스 레이어 ──────────────────────────────────
 def test_get_or_create_profile_defaults_uniform(db_session: Session):
     db_session.add(User(id="u1", password="x", name="u", email="u1@e.com"))

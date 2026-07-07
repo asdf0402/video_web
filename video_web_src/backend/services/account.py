@@ -20,7 +20,7 @@ from ..data import (
 from ..data.exceptions import AccountDeletionError
 from . import security
 from .auth import _issue_session
-from .video import _feed_cache, delete_video_storage
+from .video import _feed_cache, _personalized_cache, delete_video_storage
 
 log = logging.getLogger(__name__)
 
@@ -90,8 +90,11 @@ async def delete_account(session: Session, current_user, form, response: Respons
     except AccountDeletionError:
         raise HTTPException(status_code=500, detail="계정 삭제 중 오류가 발생했습니다. (PostgreSQL)")
 
-    # 삭제된 영상이 캐시된 피드에 남지 않도록 즉시 무효화한다.
+    # 삭제된 영상이 캐시된 피드에 남지 않도록 즉시 무효화한다. 개인화 캐시도 함께 비운다 —
+    # 탈퇴 유저의 영상 id가 다른 유저의 개인화 리스트에 최대 TTL(18h) 동안 남기 때문
+    # (delete_video_owned와 같은 페어).
     _feed_cache.clear()
+    _personalized_cache.clear()
 
     # 5) 인증 쿠키 제거(logout과 동일 — 서버측 세션 행은 위 트랜잭션에서 이미 삭제됨).
     response.delete_cookie("access_token")

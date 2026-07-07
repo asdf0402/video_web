@@ -15,6 +15,10 @@ const FEED_SEED = (window.crypto?.randomUUID?.() ?? String(Math.random())).slice
 // 현재 선택된 카테고리 id(null = 전체). 칩 클릭으로 바뀌면 그리드를 비우고 1페이지부터 다시 불러온다.
 let currentCategory = null;
 
+// 요청 세대 토큰. 칩 전환마다 증가시켜, 이전 카테고리로 나갔던 fetch의 응답이 뒤늦게
+// 도착해도(경쟁 상태) 새 그리드에 섞이거나 페이지 카운터를 망치지 않도록 폐기한다.
+let requestGen = 0;
+
 const grid = document.querySelector('#video-grid');
 const scrollEndEl = document.querySelector('#scroll-end');
 const chipBar = document.querySelector('#category-chips');
@@ -96,19 +100,24 @@ function createCard(video) {
 
 async function loadMore() {
     if (isLoading || grid.children.length >= totalVideos) return;
+    const gen = requestGen;
     isLoading = true;
     try {
         const categoryParam = currentCategory != null
             ? `&category=${encodeURIComponent(currentCategory)}` : '';
         const res = await fetch(`/videos?page=${currentPage}&seed=${encodeURIComponent(FEED_SEED)}${categoryParam}`);
+        if (gen !== requestGen) return;  // 응답 대기 중 칩이 바뀌었으면 이 응답은 버린다
         if (!res.ok) return;
         const data = await res.json();
+        if (gen !== requestGen) return;
         if (data.total !== undefined) totalVideos = data.total;
         data.videos.forEach(v => grid.appendChild(createCard(v)));
         currentPage++;
     } finally {
-        isLoading = false;
+        // 칩 핸들러가 잠금을 이미 새 세대용으로 풀었을 수 있으므로 내 세대일 때만 해제.
+        if (gen === requestGen) isLoading = false;
     }
+    if (gen !== requestGen) return;
     const rect = scrollEndEl.getBoundingClientRect();
     if (rect.top < window.innerHeight && grid.children.length < totalVideos) loadMore();
 }
@@ -148,9 +157,13 @@ chipBar.addEventListener('click', (e) => {
     const id = chip.dataset.categoryId;
     currentCategory = id != null ? Number(id) : null;
     // 그리드/페이지네이션 리셋 후 새 필터로 1페이지부터 다시 로드.
+    // 세대를 올려 진행 중이던 이전 카테고리 fetch를 무효화하고, 그 요청이 잡고 있던
+    // isLoading 잠금도 강제로 푼다(안 풀면 새 loadMore가 즉시 리턴해 첫 페이지가 스킵됨).
+    requestGen++;
     grid.innerHTML = '';
     currentPage = 1;
     totalVideos = Infinity;
+    isLoading = false;
     loadMore();
 });
 

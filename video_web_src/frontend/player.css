@@ -4,6 +4,10 @@
     box-sizing: border-box;
 }
 
+/* hidden 속성이 author 스타일(display: flex 등)에 덮이지 않도록 강제한다(index.css와 동일).
+   이 규칙이 없으면 .save-modal(display: flex)이 hidden인데도 페이지 로드 직후 떠 버린다. */
+[hidden] { display: none !important; }
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: #f5f5f5;

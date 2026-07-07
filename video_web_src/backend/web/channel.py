@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.responses import FileResponse
 
 from .paths import FRONTEND_DIR
@@ -37,7 +37,8 @@ def get_channel(
     channel_id: str,
     request: Request,
     session: SessionDep,
-    page: int = 1,
+    # ge=1: 0/음수 page는 음수 OFFSET(SQL 오류 → 503)이 되므로 422로 선차단한다.
+    page: int = Query(1, ge=1),
     current_user=Depends(auth.get_current_user_optional),
 ):
     # JSON 요청(channel.js의 fetch)에는 데이터를, 브라우저 내비게이션에는 빈 채널 페이지를

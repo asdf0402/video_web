@@ -272,6 +272,28 @@ def _rerank_scored(scored, pool, pool_by_id, cat_idx, mults) -> list[tuple[str, 
     return weighted + leftover
 
 
+def _get_watchable_video(session: Session, video_id: str, current_user, *,
+                         require_ready: bool = False):
+    """시청 가능한 영상인지 검사하는 공용 가드(동기 — 필요 시 스레드풀에서 호출).
+
+    재생·댓글·좋아요가 공유한다. 규칙:
+    - 없는 영상 → 404. private 영상은 채널 소유자 외 404(존재 자체를 숨긴다).
+    - require_ready=True(댓글/좋아요): 피드에 노출되지 않는 처리중/실패 영상도
+      소유자 외에는 404. 재생(get_playback_data)은 처리 상태를 안내해야 하므로 False.
+    반환: (video, channel)
+    """
+    video, channel = _load_video_and_channel(session, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    is_owner = (current_user is not None and channel is not None
+                and channel.owner_id == current_user.id)
+    if video.visibility == "private" and not is_owner:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    if require_ready and video.status != "ready" and not is_owner:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    return video, channel
+
+
 def get_playback_data(session: Session, video_id: str, current_user) -> dict:
     """재생에 필요한 메타데이터와 화질별 presigned URL을 반환한다.
 
@@ -279,15 +301,7 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
     Range 요청을 처리하므로 구간 탐색이 가능). private 영상은 채널 소유자에게만
     노출하고, 그 외에는 존재 자체를 숨기려고 404를 돌려준다.
     """
-    video = video_data.get_video_by_id(session, video_id)
-    if video is None:
-        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-
-    channel = channel_data.get_channel_by_id(session, video.channel_id)
-
-    if video.visibility == "private":
-        if current_user is None or channel is None or channel.owner_id != current_user.id:
-            raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    video, channel = _get_watchable_video(session, video_id, current_user)
 
     # 아직 변환 전/중이거나 실패한 영상은 재생할 변형이 없으므로 상태만 알려준다.
     # (프론트는 processing이면 안내 후 폴링, failed면 실패 메시지를 띄운다.)
@@ -338,9 +352,8 @@ def get_playback_data(session: Session, video_id: str, current_user) -> dict:
 
 
 def set_video_like(session: Session, video_id: str, current_user, liked: bool) -> dict:
-    """현재 유저의 좋아요를 추가/제거한다. 없는 영상이면 404. 갱신된 상태를 반환한다."""
-    if video_data.get_video_by_id(session, video_id) is None:
-        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
+    """현재 유저의 좋아요를 추가/제거한다. 볼 수 없는 영상이면 404. 갱신된 상태를 반환한다."""
+    _get_watchable_video(session, video_id, current_user, require_ready=True)
     like_count = video_like_data.set_like(session, current_user.id, video_id, liked)
     return {"liked": liked, "like_count": like_count}
 
@@ -424,18 +437,25 @@ def _build_history_items(session: Session, docs: list[dict]) -> list[dict]:
 # ── 댓글(comment) ───────────────────────────────────────────
 # 웹 계층은 mongodb를 직접 호출하지 않고 아래 서비스 함수를 통해서만 접근한다.
 
-async def add_video_comment(session: Session, video_id: str, user_id: str, text: str) -> dict:
-    """영상에 댓글을 단다. 없는 영상이면 404. 저장된 댓글을 카드 dict로 반환한다."""
-    video = await run_in_threadpool(video_data.get_video_by_id, session, video_id)
-    if video is None:
-        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다.")
-    doc = await comment_data.add_comment(video_id, user_id, text)
+async def add_video_comment(session: Session, video_id: str, current_user, text: str) -> dict:
+    """영상에 댓글을 단다. 볼 수 없는 영상(_get_watchable_video 규칙)이면 404.
+    저장된 댓글을 카드 dict로 반환한다."""
+    await run_in_threadpool(
+        _get_watchable_video, session, video_id, current_user, require_ready=True
+    )
+    doc = await comment_data.add_comment(video_id, current_user.id, text)
     items = await run_in_threadpool(_build_comment_items, session, [doc])
     return items[0]
 
 
-async def get_video_comments(session: Session, video_id: str) -> dict:
-    """한 영상의 댓글을 최신순으로 작성자 메타와 함께 반환한다."""
+async def get_video_comments(session: Session, video_id: str, current_user) -> dict:
+    """한 영상의 댓글을 최신순으로 작성자 메타와 함께 반환한다.
+
+    볼 수 없는 영상(_get_watchable_video 규칙)이면 404 — private 영상 id를 아는 것만으로
+    댓글이 읽히는 유출을 막는다."""
+    await run_in_threadpool(
+        _get_watchable_video, session, video_id, current_user, require_ready=True
+    )
     docs = await comment_data.get_comments(video_id)
     items = await run_in_threadpool(_build_comment_items, session, docs)
     return {"comments": items, "total": len(items)}

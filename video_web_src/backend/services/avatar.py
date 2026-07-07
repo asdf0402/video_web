@@ -2,15 +2,64 @@ import hashlib
 import io
 import logging
 
+from fastapi import HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 from sqlmodel import Session, select
 
+from ..data import objects
 from ..data.database_init import BUCKET_NAME, get_minio_client, postgresql_engine
 
 log = logging.getLogger(__name__)
 
 AVATAR_SIZE = 200
 FONT_SIZE = 80
+
+# content-type → Pillow 저장 포맷(objects.ALLOWED_IMAGE_TYPES와 키를 공유한다).
+_PIL_FORMATS = {
+    "image/jpeg": "JPEG",
+    "image/png": "PNG",
+    "image/webp": "WEBP",
+}
+
+
+def process_uploaded_image(upload_file: UploadFile, *, max_dim: int = 1024) -> tuple[bytes, str, str]:
+    """업로드 이미지를 검증·재인코딩한다 → (bytes, content_type, ext).
+
+    아바타는 public-read 버킷(avatars/*)에 저장되므로 클라이언트 파일을 그대로 신뢰하면
+    .svg/text/html 위장 업로드로 stored XSS가 가능하다. 3중 방어:
+    1) content-type 화이트리스트(objects.ALLOWED_IMAGE_TYPES) → 400
+    2) 크기 상한(objects.MAX_IMAGE_BYTES) → 413
+    3) Pillow 디코드 + 재인코딩(폴리글랏/위장 파일 무력화, 최대 max_dim으로 축소) → 실패 시 400
+    확장자·ContentType은 검증된 맵의 값으로 강제한다(클라이언트 파일명 불신).
+    참고: 애니메이션 WEBP는 첫 프레임만 남는다(아바타 용도로 허용).
+    """
+    content_type = upload_file.content_type or ""
+    ext = objects.ALLOWED_IMAGE_TYPES.get(content_type)
+    if ext is None:
+        raise HTTPException(status_code=400, detail="지원하지 않는 이미지 형식입니다.")
+
+    raw = upload_file.file.read(objects.MAX_IMAGE_BYTES + 1)
+    if len(raw) > objects.MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"이미지가 너무 큽니다. (최대 {objects.MAX_IMAGE_BYTES // (1024 * 1024)}MB)",
+        )
+
+    pil_format = _PIL_FORMATS[content_type]
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img.thumbnail((max_dim, max_dim))  # 원본이 작으면 그대로 둔다(확대 없음)
+        if pil_format == "JPEG" and img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")  # JPEG는 알파/팔레트 모드를 지원하지 않는다
+        elif pil_format == "WEBP" and img.mode == "P":
+            img = img.convert("RGBA")
+        buf = io.BytesIO()
+        img.save(buf, format=pil_format)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="이미지 파일을 해석할 수 없습니다.")
+    return buf.getvalue(), content_type, ext
 
 _PALETTE = [
     (52, 152, 219),

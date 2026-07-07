@@ -159,7 +159,8 @@ function renderManagePanel() {
             <h2 class="manage-section-title">영상 관리</h2>
             <button class="manage-btn primary" type="button" data-route="upload">+ 업로드</button>
         </div>
-        <div class="manage-video-list"></div>`;
+        <div class="manage-video-list"></div>
+        <button class="manage-btn" type="button" id="manage-more" hidden>더 보기</button>`;
 }
 
 // ── 채널 정보 수정 ──────────────────────────────────────────────
@@ -239,21 +240,34 @@ function setupChannelEdit(ch) {
 
 // 수정 모달 프리필용 — 관리 목록의 영상 메타를 id로 찾는다(loadManageVideos가 채운다).
 const MANAGE_VIDEOS = new Map();
+let managePage = 1;
 
-async function loadManageVideos() {
+// reset=true: 첫 로드/수정 저장 후(1페이지부터 다시). false: '더 보기'로 다음 페이지 누적.
+// 영상이 많은 채널도 뒷페이지 영상을 관리할 수 있도록 페이지네이션한다(백엔드 ?page= 재사용).
+async function loadManageVideos(reset = true) {
     const container = document.querySelector('.manage-video-list');
+    const moreBtn = document.getElementById('manage-more');
     if (!container) return;
-    const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}?page=1`, { headers: { Accept: 'application/json' } });
+    if (reset) {
+        managePage = 1;
+        MANAGE_VIDEOS.clear();
+        container.innerHTML = '';
+    }
+    const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}?page=${managePage}`, { headers: { Accept: 'application/json' } });
     if (!res.ok) {
         container.innerHTML = '<p style="padding:1rem;color:#888">영상 목록을 불러올 수 없습니다.</p>';
+        if (moreBtn) moreBtn.hidden = true;
         return;
     }
     const data = await res.json();
-    MANAGE_VIDEOS.clear();
     data.videos.forEach(v => MANAGE_VIDEOS.set(v.id, v));
-    container.innerHTML = data.videos.length
-        ? data.videos.map(manageRow).join('')
-        : '<p style="padding:1rem;color:#888">업로드된 영상이 없습니다.</p>';
+    if (data.total === 0) {
+        container.innerHTML = '<p style="padding:1rem;color:#888">업로드된 영상이 없습니다.</p>';
+    } else {
+        container.insertAdjacentHTML('beforeend', data.videos.map(manageRow).join(''));
+    }
+    managePage++;
+    if (moreBtn) moreBtn.hidden = MANAGE_VIDEOS.size >= data.total;
 }
 
 // ── 영상 정보 수정 모달 ─────────────────────────────────────────
@@ -380,6 +394,9 @@ async function initChannel() {
         setupEditModal();
         setupChannelEdit(ch);
         loadManageVideos();
+        document.getElementById('manage-more')?.addEventListener('click', () => {
+            loadManageVideos(false).catch(console.error);
+        });
     } else {
         document.getElementById('tabbtn-manage')?.remove();
         document.getElementById('tab-manage')?.remove();

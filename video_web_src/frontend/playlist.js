@@ -4,15 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 // URL 경로(/playlist/{id})에서 재생목록 id를 읽어 같은 경로를 JSON으로 fetch한다(채널 페이지 패턴).
 const PL_ID = decodeURIComponent(location.pathname.split('/')[2] ?? '');
 
-// 401이면 /refresh 후 한 번 재시도한다(파일별 관례).
-async function authRetryFetch(url, opts) {
-    let res = await fetch(url, opts);
-    if (res.status === 401) {
-        const r = await fetch('/refresh', { method: 'POST' });
-        if (r.ok) res = await fetch(url, opts);
-    }
-    return res;
-}
+// 인증 재시도는 공용 authRetryFetch(authfetch.js) 사용.
 
 function formatViews(n) {
     n = Number(n) || 0;
@@ -120,9 +112,11 @@ grid.addEventListener('click', async (e) => {
     e.preventDefault();
     btn.disabled = true;
     try {
+        // 세션 만료로 401이면 조용히 실패하는 대신 로그인 페이지로 보낸다(다른 인증 액션과 동일).
         const res = await authRetryFetch(
             `/playlist/${encodeURIComponent(PL_ID)}/video/${encodeURIComponent(btn.dataset.id)}`,
             { method: 'DELETE' },
+            { redirectOn401: true },
         );
         if (!res.ok) return;
         const data = await res.json();
@@ -138,7 +132,11 @@ grid.addEventListener('click', async (e) => {
 
 deleteBtn.addEventListener('click', async () => {
     if (!window.confirm('재생목록을 삭제할까요? 담긴 영상 자체는 삭제되지 않습니다.')) return;
-    const res = await authRetryFetch(`/playlist/${encodeURIComponent(PL_ID)}`, { method: 'DELETE' });
+    const res = await authRetryFetch(
+        `/playlist/${encodeURIComponent(PL_ID)}`,
+        { method: 'DELETE' },
+        { redirectOn401: true },
+    );
     if (res.ok || res.status === 204) location.href = '/library';
 });
 

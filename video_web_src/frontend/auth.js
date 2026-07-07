@@ -127,17 +127,11 @@
     }
 
     // ── 상태 동기화 ─────────────────────────────────────────────
-    async function fetchMe() {
-        const res = await fetch('/me');
-        return res.ok ? res.json() : null;
-    }
-
     async function loadAuthState() {
-        let me = await fetchMe();
-        if (!me) {
-            const r = await fetch('/refresh', { method: 'POST' });
-            if (r.ok) me = await fetchMe();
-        }
+        // authRetryFetch(authfetch.js — 이 파일보다 먼저 로드됨)가 401 시 /refresh 후
+        // 한 번 재시도한다. refresh 실패(비로그인)면 그냥 401이 돌아와 me=null.
+        const res = await authRetryFetch('/me');
+        const me = res.ok ? await res.json() : null;
         currentUser = me;
         if (me) {
             if (me.avatar_url) {

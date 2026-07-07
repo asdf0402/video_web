@@ -287,3 +287,15 @@ def test_account_delete_invalidates_feed_cache(auth_client, db_session, patch_de
     assert client.request("DELETE", "/me", json={"password": PASSWORD}).status_code == 204
     feed_ids = [v["id"] for v in client.get("/videos").json()["videos"]]
     assert all(vid not in feed_ids for vid in video_ids)
+
+
+def test_account_delete_invalidates_personalized_cache(auth_client, db_session, patch_delete_external):
+    # 탈퇴 유저의 영상 id가 다른 유저의 개인화 캐시(id 리스트)에 최대 18h 남는 버그 회귀 방지.
+    from video_web_src.backend.services import video as video_service
+
+    client, username = auth_client
+    _seed_owned_content(db_session, username)
+    video_service._personalized_cache.set("someone-else", [("vid", 1.0)])
+
+    assert client.request("DELETE", "/me", json={"password": PASSWORD}).status_code == 204
+    assert video_service._personalized_cache.get("someone-else") is None

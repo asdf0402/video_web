@@ -64,15 +64,7 @@ document.getElementById('nav_under')?.addEventListener('click', e => {
     if (btn) location.href = btn.dataset.route;
 });
 
-// ── 인증 fetch (auth.js 패턴: 401이면 /refresh 후 1회 재시도) ─────
-async function authRetryFetch(url, opts) {
-    let res = await fetch(url, opts);
-    if (res.status === 401) {
-        const r = await fetch('/refresh', { method: 'POST' });
-        if (r.ok) res = await fetch(url, opts);
-    }
-    return res;
-}
+// 인증 재시도는 공용 authRetryFetch(authfetch.js) 사용.
 
 // ── 프로필 카드 (/me) ─────────────────────────────────────────────
 function renderProfile(me) {

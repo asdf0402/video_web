@@ -270,10 +270,12 @@ function showStatusNotice(message) {
 
 // 처리 중 영상: ~10초 간격으로 상태를 재조회해 ready가 되면 새로고침한다
 // (새 로드가 소스/화질/이어보기를 전부 다시 구성한다). failed로 끝나면 안내만 바꾼다.
+// count=0: 상태 폴링은 시청이 아니므로 조회수/시청기록을 남기지 않는다
+// (ready 후의 location.reload()가 정상 시청 1회로 집계된다).
 function pollUntilReady() {
     setTimeout(async () => {
         try {
-            const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`, {
+            const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}?count=0`, {
                 headers: { Accept: 'application/json' },
             });
             if (res.ok) {
@@ -296,15 +298,7 @@ function pollUntilReady() {
 const ESC_MAP = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 
-// 401이면 /refresh 후 한 번 재시도한다(setting.js와 동일한 파일별 관례).
-async function authRetryFetch(url, opts) {
-    let res = await fetch(url, opts);
-    if (res.status === 401) {
-        const r = await fetch('/refresh', { method: 'POST' });
-        if (r.ok) res = await fetch(url, opts);
-    }
-    return res;
-}
+// 인증 재시도는 공용 authRetryFetch(authfetch.js) 사용.
 
 const saveBtn = document.getElementById('save-btn');
 const saveModal = document.getElementById('save-modal');
@@ -323,11 +317,11 @@ function savePlaylistRow(p) {
 
 async function openSaveModal() {
     if (!currentVideoId) return;
-    const res = await authRetryFetch(`/playlists?video=${encodeURIComponent(currentVideoId)}`);
-    if (res.status === 401) {
-        location.href = '/login-page';
-        return;
-    }
+    const res = await authRetryFetch(
+        `/playlists?video=${encodeURIComponent(currentVideoId)}`,
+        undefined,
+        { redirectOn401: true },
+    );
     if (!res.ok) return;
     const data = await res.json();
     saveList.innerHTML = data.playlists.length
@@ -483,7 +477,8 @@ async function refreshAndResume() {
     const time = video.currentTime;
     const wasPlaying = !video.paused;
     try {
-        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}`, { headers: { Accept: 'application/json' } });
+        // count=0: presigned URL 만료 복구는 같은 시청의 연장 — 조회수/시청기록 중복 방지.
+        const res = await fetch(`/video/${encodeURIComponent(currentVideoId)}?count=0`, { headers: { Accept: 'application/json' } });
         if (!res.ok) return;
         const data = await res.json();
         const qualities = data.qualities || [];

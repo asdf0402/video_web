@@ -14,7 +14,7 @@ from sqlmodel import Session, col, select
 from .database_init.minio import BUCKET_NAME, get_minio_client
 from .database_init.mongodb import get_database
 from .exceptions import VideoDeletionError
-from .objects import get_presigned_url
+from .objects import ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, LimitedReader, get_presigned_url
 from .tables.channel import Channel
 from .tables.playlist_video import PlaylistVideo
 from .tables.user import User
@@ -66,14 +66,23 @@ def get_video_variants(session: Session, video_id: str) -> list[VideoVariant]:
     ).all()
 
 
-def get_channel_videos_page(session: Session, channel_id: str, page: int = 1, page_size: int = 12):
+def get_channel_videos_page(session: Session, channel_id: str, page: int = 1, page_size: int = 12,
+                            *, public_only: bool = False):
+    """채널의 영상 한 페이지 + 총 개수(count와 select가 같은 조건을 공유해 total 정합 보장).
+
+    public_only=True면 공개+ready 영상만 노출한다(get_public_videos_page와 같은 기준) —
+    채널 페이지를 방문자가 볼 때. 소유자(채널 관리 탭)는 False로 전체를 본다.
+    """
     offset = (page - 1) * page_size
+    conditions = [Video.channel_id == channel_id]
+    if public_only:
+        conditions += [Video.visibility == "public", Video.status == "ready"]
     total = session.exec(
-        select(func.count(Video.id)).where(Video.channel_id == channel_id)
+        select(func.count(Video.id)).where(*conditions)
     ).one()
     videos = session.exec(
         select(Video)
-        .where(Video.channel_id == channel_id)
+        .where(*conditions)
         .order_by(Video.uploaded_at.desc())
         .offset(offset)
         .limit(page_size)
@@ -221,14 +230,6 @@ async def delete_video_documents(video_id: str) -> None:
 
 RAW_SUFFIX = "raw"
 
-# 사용자 업로드 썸네일에 허용하는 content-type → 저장 확장자.
-# 클라이언트가 보낸 파일명 확장자는 신뢰하지 않고 이 맵으로 강제한다.
-ALLOWED_IMAGE_TYPES = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
-
 
 def get_video_url(object_key: str, expires_hours: int = 6) -> str:
     """재생용 presigned URL. 일시정지/탐색 대비 만료를 길게 둔다."""
@@ -287,8 +288,9 @@ def upload_thumbnail_object(video_id: str, upload_file: UploadFile) -> str:
     if ext is None:
         raise ValueError(f"지원하지 않는 썸네일 형식입니다: {content_type or 'unknown'}")
     key = f"videos/{video_id}/thumbnail{ext}"
+    # 크기 상한 초과 시 LimitedReader가 ObjectTooLarge를 던진다(HTTP 매핑은 services).
     get_minio_client().upload_fileobj(
-        upload_file.file,
+        LimitedReader(upload_file.file, MAX_IMAGE_BYTES),
         BUCKET_NAME,
         key,
         ExtraArgs={"ContentType": content_type},

@@ -14,6 +14,7 @@ from ..data import (
     video as video_data,
 )
 from ..data.database_init import postgresql_engine
+from ..data.exceptions import ObjectTooLarge
 from ..data.tables import Video, VideoVariant
 from ..model import VideoUploadForm
 from . import transcode
@@ -24,30 +25,6 @@ _ALLOWED_VISIBILITY = {"public", "unlisted", "private"}
 
 # 업로드 크기 상한(바이트). 초과 시 413으로 거부해 디스크 고갈 DoS를 막는다. .env로 조정 가능.
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(2 * 1024 ** 3)))  # 기본 2GB
-
-
-class _UploadTooLarge(Exception):
-    """스트리밍 중 누적 바이트가 상한을 넘었을 때 발생."""
-
-
-class _LimitedReader:
-    """read()마다 누적 바이트를 세어 상한 초과 시 예외를 던지는 파일류 래퍼.
-
-    boto3 upload_fileobj에 그대로 넘기면, 상한을 넘는 순간 예외가 전파되어
-    멀티파트 업로드가 중단되므로 원본 전체를 메모리/디스크에 받지 않는다.
-    """
-
-    def __init__(self, fileobj, max_bytes: int):
-        self._fileobj = fileobj
-        self._max_bytes = max_bytes
-        self._read = 0
-
-    def read(self, size=-1):
-        chunk = self._fileobj.read(size)
-        self._read += len(chunk)
-        if self._read > self._max_bytes:
-            raise _UploadTooLarge()
-        return chunk
 
 
 def create_video_upload(session: Session, current_user, form: VideoUploadForm,
@@ -63,7 +40,7 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
 
     # 사용자가 올린 썸네일은 MinIO 쓰기 전에 content-type을 화이트리스트로 선검증한다.
     if form.thumbnail is not None and form.thumbnail.filename:
-        if (form.thumbnail.content_type or "") not in video_data.ALLOWED_IMAGE_TYPES:
+        if (form.thumbnail.content_type or "") not in objects.ALLOWED_IMAGE_TYPES:
             raise HTTPException(status_code=400, detail="지원하지 않는 썸네일 형식입니다.")
 
     # 멀티파트 본문 길이로 빠른 선차단(권위 있는 검사는 아래 스트리밍 래퍼가 수행).
@@ -88,17 +65,24 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
     try:
         # 1) 원본을 크기 제한을 걸어 MinIO raw 객체로 스트리밍 저장한다.
         form.file.file.seek(0)
-        reader = _LimitedReader(form.file.file, MAX_UPLOAD_BYTES)
+        reader = objects.LimitedReader(form.file.file, MAX_UPLOAD_BYTES)
         video_data.upload_raw_object(video_id, reader, form.file.content_type)
 
-        # 2) 사용자가 썸네일을 올렸으면 지금 저장한다(작은 파일).
+        # 2) 사용자가 썸네일을 올렸으면 지금 저장한다(크기 상한은 upload_thumbnail_object가 건다).
         if form.thumbnail is not None and form.thumbnail.filename:
-            video.thumbnail_key = video_data.upload_thumbnail_object(video_id, form.thumbnail)
+            try:
+                video.thumbnail_key = video_data.upload_thumbnail_object(video_id, form.thumbnail)
+            except ObjectTooLarge:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"썸네일이 너무 큽니다. (최대 {objects.MAX_IMAGE_BYTES // (1024 * 1024)}MB)",
+                )
 
         # 3) 처리 중 상태로 레코드를 만든다(변환 결과는 백그라운드에서 채움).
         session.add(video)
         session.commit()
-    except _UploadTooLarge:
+    except ObjectTooLarge:
+        # 여기 도달하는 건 1) 원본 스트리밍의 상한 초과뿐(썸네일은 위에서 413으로 변환됨).
         _cleanup_minio(video_id)
         raise HTTPException(status_code=413, detail="파일이 너무 큽니다.")
     except HTTPException:
@@ -118,12 +102,22 @@ def create_video_upload(session: Session, current_user, form: VideoUploadForm,
     }
 
 
+def _open_session() -> Session:
+    """자체 DB 세션 생성을 함수로 분리 — 테스트가 monkeypatch로 SQLite 세션을 주입한다.
+
+    (services.video._open_session과 같은 패턴.)"""
+    return Session(postgresql_engine)
+
+
 def process_video(video_id: str) -> None:
     """백그라운드 단계: raw 원본을 화질별로 변환해 MinIO/DB에 채우고 status를 갱신한다.
 
-    요청 세션은 응답 후 닫히므로 자체 세션을 새로 연다. 성공 시 status="ready",
-    실패/타임아웃 시 status="failed"로 두고 부분 업로드 객체를 정리한다. 동기 함수라
-    FastAPI BackgroundTasks가 스레드풀에서 실행해 이벤트 루프를 막지 않는다.
+    요청 세션은 응답 후 닫히므로 자체 세션을 연다. 단, 트랜스코딩은
+    FFMPEG_TIMEOUT_SEC(기본 1800초)까지 걸릴 수 있으므로 그동안 세션(=PG 커넥션)을
+    잡아두지 않는다 — 시작·확정 시점에만 짧게 열고, ffmpeg 구간은 세션 없이 수행한다.
+    성공 시 status="ready", 실패/타임아웃 시 status="failed"로 두고 부분 업로드 객체를
+    정리한다. 동기 함수라 FastAPI BackgroundTasks가 스레드풀에서 실행해 이벤트 루프를
+    막지 않는다.
 
     FUTURE: 동시 업로드가 스레드풀을 점유하고, 워커가 변환 도중 죽으면 해당 영상이
     status="processing"에 영구히 멈추는 한계가 있다. 운영 전에는 Celery 등 외부 큐와
@@ -131,55 +125,65 @@ def process_video(video_id: str) -> None:
     안전망으로, 시작 시 멈춘 처리중 영상만 회수한다.
     """
     workdir = tempfile.mkdtemp(prefix=f"vw_transcode_{video_id}_")
-    with Session(postgresql_engine) as session:
-        video = video_data.get_video_by_id(session, video_id)
-        if video is None:
-            log.warning("처리할 영상을 찾을 수 없음 video_id=%s", video_id)
-            _rmtree(workdir)
-            return
-        try:
-            # 1) raw 원본을 내려받아 ffmpeg 입력으로 쓴다.
-            src_path = os.path.join(workdir, "source")
-            objects.download_object(video_data.raw_key(video_id), src_path)
+    try:
+        # 1) 짧은 세션: 처리 대상 확인 + 필요한 필드만 캡처하고 곧장 닫는다.
+        with _open_session() as session:
+            video = video_data.get_video_by_id(session, video_id)
+            if video is None:
+                log.warning("처리할 영상을 찾을 수 없음 video_id=%s", video_id)
+                return
+            has_thumbnail = bool(video.thumbnail_key)
 
-            # 2) 원본 해상도/길이 파악 → 만들 화질 결정(원본 이하만, 업스케일 방지).
-            src_height, duration_sec = transcode.probe(src_path)
-            heights = transcode.target_resolutions(src_height)
+        # 2) 세션 없이: raw 다운로드 → 해상도/길이 파악(업스케일 방지) → 화질별 변환·업로드.
+        src_path = os.path.join(workdir, "source")
+        objects.download_object(video_data.raw_key(video_id), src_path)
 
-            # 3) 화질별 변환 → MinIO 업로드 → 변형 레코드.
-            variants: list[VideoVariant] = []
-            for height in heights:
-                out_path = os.path.join(workdir, f"{height}p.mp4")
-                transcode.transcode(src_path, height, out_path)
-                key = video_data.upload_video_variant(video_id, height, out_path)
-                variants.append(VideoVariant(video_id=video_id, resolution=height, minio_key=key))
+        src_height, duration_sec = transcode.probe(src_path)
+        heights = transcode.target_resolutions(src_height)
 
-            # 4) 썸네일: 요청 단계에서 저장되지 않았으면 프레임에서 자동 추출한다.
-            if not video.thumbnail_key:
-                thumb_path = os.path.join(workdir, "thumbnail.jpg")
-                transcode.extract_thumbnail(src_path, thumb_path, at_sec=min(1.0, duration_sec / 2))
-                video.thumbnail_key = video_data.upload_thumbnail_path(video_id, thumb_path)
+        variant_keys: list[tuple[int, str]] = []
+        for height in heights:
+            out_path = os.path.join(workdir, f"{height}p.mp4")
+            transcode.transcode(src_path, height, out_path)
+            variant_keys.append((height, video_data.upload_video_variant(video_id, height, out_path)))
 
-            # 5) 한 트랜잭션으로 변환 결과를 확정한다.
-            video.minio_key = variants[0].minio_key  # 가장 높은 화질을 기본 재생 키로
+        # 썸네일: 요청 단계에서 저장되지 않았으면 프레임에서 자동 추출한다.
+        thumb_key = None
+        if not has_thumbnail:
+            thumb_path = os.path.join(workdir, "thumbnail.jpg")
+            transcode.extract_thumbnail(src_path, thumb_path, at_sec=min(1.0, duration_sec / 2))
+            thumb_key = video_data.upload_thumbnail_path(video_id, thumb_path)
+
+        # 3) 새 짧은 세션: 변환 결과를 한 트랜잭션으로 확정한다.
+        with _open_session() as session:
+            video = video_data.get_video_by_id(session, video_id)
+            if video is None:
+                # 변환 도중 영상이 삭제된 경우. stale 객체를 다시 add()하면 삭제된 행이
+                # 부활하므로 DB는 건드리지 않고, 방금 올린 MinIO 객체만 정리한다.
+                log.warning("변환 중 삭제된 영상 — MinIO 객체만 정리 video_id=%s", video_id)
+                _cleanup_minio(video_id)
+                return
+            video.minio_key = variant_keys[0][1]  # 가장 높은 화질을 기본 재생 키로
             video.duration_sec = duration_sec
+            if thumb_key is not None:
+                video.thumbnail_key = thumb_key
             video.status = "ready"
             session.add(video)
-            for variant in variants:
-                session.add(variant)
+            for height, key in variant_keys:
+                session.add(VideoVariant(video_id=video_id, resolution=height, minio_key=key))
             session.commit()
 
-            # 6) 변환 성공 후 원본 raw는 더 필요 없으므로 정리한다(디스크 절약).
-            try:
-                objects.delete_object(video_data.raw_key(video_id))
-            except Exception:
-                log.exception("변환 성공 후 raw 객체 정리 실패 video_id=%s", video_id)
+        # 4) 변환 성공 후 원본 raw는 더 필요 없으므로 정리한다(디스크 절약).
+        try:
+            objects.delete_object(video_data.raw_key(video_id))
         except Exception:
-            log.exception("동영상 변환 실패 video_id=%s", video_id)
-            _mark_failed(session, video_id)
-            _cleanup_minio(video_id)
-        finally:
-            _rmtree(workdir)
+            log.exception("변환 성공 후 raw 객체 정리 실패 video_id=%s", video_id)
+    except Exception:
+        log.exception("동영상 변환 실패 video_id=%s", video_id)
+        _mark_failed(video_id)
+        _cleanup_minio(video_id)
+    finally:
+        _rmtree(workdir)
 
 
 def reap_stuck_processing_videos() -> None:
@@ -191,7 +195,7 @@ def reap_stuck_processing_videos() -> None:
     마진 덕에 정상 처리중이거나 방금 업로드된 영상은 건드리지 않는다.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=transcode.FFMPEG_TIMEOUT_SEC + 600)
-    with Session(postgresql_engine) as session:
+    with _open_session() as session:
         stuck = session.exec(
             select(Video).where(Video.status == "processing", Video.uploaded_at < cutoff)
         ).all()
@@ -204,17 +208,16 @@ def reap_stuck_processing_videos() -> None:
             log.warning("좀비 처리중 영상 %d건을 failed로 회수", len(stuck))
 
 
-def _mark_failed(session: Session, video_id: str) -> None:
-    """변환 실패한 영상을 status="failed"로 표시한다(부분 트랜잭션은 롤백 후)."""
-    session.rollback()
+def _mark_failed(video_id: str) -> None:
+    """변환 실패한 영상을 status="failed"로 표시한다(실패 경로에서도 세션은 짧게 연다)."""
     try:
-        video = video_data.get_video_by_id(session, video_id)
-        if video is not None:
-            video.status = "failed"
-            session.add(video)
-            session.commit()
+        with _open_session() as session:
+            video = video_data.get_video_by_id(session, video_id)
+            if video is not None:
+                video.status = "failed"
+                session.add(video)
+                session.commit()
     except Exception:
-        session.rollback()
         log.exception("실패 상태 표시 실패 video_id=%s", video_id)
 
 

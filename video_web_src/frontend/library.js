@@ -1,15 +1,8 @@
 const ESC_MAP = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
 
-// 401이면 /refresh 후 한 번 재시도한다(파일별 관례).
-async function authRetryFetch(url, opts) {
-    let res = await fetch(url, opts);
-    if (res.status === 401) {
-        const r = await fetch('/refresh', { method: 'POST' });
-        if (r.ok) res = await fetch(url, opts);
-    }
-    return res;
-}
+// 인증 재시도는 공용 authRetryFetch(authfetch.js) 사용 — initLibrary처럼 동시에 나가는
+// 요청들이 401을 함께 받아도 /refresh는 한 번만 나간다(single-flight).
 
 // ── Bottom nav routing (setting.js 패턴) ───────────────────────────
 document.getElementById('nav_under')?.addEventListener('click', e => {
@@ -95,9 +88,11 @@ playlistList.addEventListener('click', async (e) => {
     const card = btn.closest('.pl-card');
     btn.disabled = true;
     try {
+        // 세션 만료로 401이면 조용히 실패하는 대신 로그인 페이지로 보낸다(다른 인증 액션과 동일).
         const res = await authRetryFetch(
             `/playlist/${encodeURIComponent(card.dataset.playlistId)}`,
             { method: 'DELETE' },
+            { redirectOn401: true },
         );
         if (res.ok || res.status === 204) {
             card.remove();
@@ -121,7 +116,7 @@ plCreateBtn.addEventListener('click', async () => {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name }),
-        });
+        }, { redirectOn401: true });
         if (!res.ok) return;
         const p = await res.json();
         document.getElementById('playlist-empty').hidden = true;

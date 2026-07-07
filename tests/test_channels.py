@@ -1,6 +1,9 @@
 """채널 생성/조회 라우트 — MinIO를 monkeypatch한 mock 통합 테스트."""
+import io
+
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlmodel import Session, select
 
 from video_web_src.backend.data import objects, user_avatar
@@ -10,6 +13,13 @@ from video_web_src.backend.data.tables.user import User
 from video_web_src.backend.data.tables.video import Video
 
 JSON = {"accept": "application/json"}
+
+
+def _image_bytes(fmt: str) -> bytes:
+    # 아바타 검증이 Pillow 재인코딩을 거치므로 진짜 이미지 바이트가 필요하다.
+    buf = io.BytesIO()
+    Image.new("RGB", (2, 2), color=(10, 20, 30)).save(buf, format=fmt)
+    return buf.getvalue()
 
 
 def _ensure_user(db: Session, uid: str, name: str = "소유자"):
@@ -66,11 +76,11 @@ def test_create_channel_with_avatar_updates_user(auth_client, db_session, monkey
     # 채널 아바타는 별도 컬럼이 아니라 소유 유저의 avatar_url(단일 소스)에 저장된다.
     client, username = auth_client
     monkeypatch.setattr(
-        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: f"avatars/{user_id}.jpg"
     )
     res = client.post(
         "/channel",
-        files={"avatar": ("pic.jpg", b"\xff\xd8\xff", "image/jpeg")},
+        files={"avatar": ("pic.jpg", _image_bytes("JPEG"), "image/jpeg")},
     )
     assert res.status_code == 201
     db_session.expire_all()
@@ -82,7 +92,7 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
     # 그래야 사용자가 재시도로 복구할 수 있고 409에 갇히지 않는다.
     client, username = auth_client
 
-    def boom(user_id, f):
+    def boom(user_id, *a, **k):
         raise RuntimeError("MinIO down")
 
     monkeypatch.setattr(user_avatar, "upload_user_avatar", boom)
@@ -90,7 +100,7 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
     with pytest.raises(RuntimeError):
         client.post(
             "/channel",
-            files={"avatar": ("pic.jpg", b"\xff\xd8\xff", "image/jpeg")},
+            files={"avatar": ("pic.jpg", _image_bytes("JPEG"), "image/jpeg")},
         )
     db_session.expire_all()
     # 채널도 avatar_url도 남아있지 않아야 한다.
@@ -99,7 +109,7 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
 
     # 재시도(아바타 없이)는 409가 아니라 201로 성공해야 한다.
     monkeypatch.setattr(
-        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.jpg"
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: f"avatars/{user_id}.jpg"
     )
     assert client.post("/channel").status_code == 201
 
@@ -108,6 +118,12 @@ def test_create_channel_avatar_upload_failure_allows_retry(auth_client, db_sessi
 
 def test_get_channel_not_found(client: TestClient):
     assert client.get("/channel/does-not-exist", headers=JSON).status_code == 404
+
+
+def test_get_channel_page_zero_rejected(client: TestClient, db_session, patch_presign):
+    # page<=0은 음수 OFFSET(503)이 아니라 422로 선차단돼야 한다.
+    channel = _seed_channel_with_video(db_session, "someone")
+    assert client.get(f"/channel/{channel.id}?page=0", headers=JSON).status_code == 422
 
 
 def test_get_channel_json_for_anonymous(client: TestClient, db_session, patch_presign):
@@ -127,6 +143,48 @@ def test_get_channel_is_owner_for_logged_in_owner(auth_client, db_session, patch
     res = client.get(f"/channel/{channel.id}", headers=JSON)
     assert res.status_code == 200
     assert res.json()["is_owner"] is True
+
+
+def _add_video(db: Session, channel: Channel, title: str, *, visibility="public", status="ready"):
+    category = db.exec(select(Category)).first()
+    db.add(Video(
+        channel_id=channel.id, category_id=category.id, title=title,
+        minio_key=f"videos/{title}/1080p.mp4", visibility=visibility, status=status,
+    ))
+    db.commit()
+
+
+def _seed_mixed_visibility_channel(db: Session, owner_id: str) -> Channel:
+    # 기본 시드(공개+ready 1개)에 비공개·처리중 영상을 더한다.
+    channel = _seed_channel_with_video(db, owner_id)
+    _add_video(db, channel, "비공개영상", visibility="private")
+    _add_video(db, channel, "처리중영상", status="processing")
+    return channel
+
+
+def test_get_channel_hides_nonpublic_videos_from_anonymous(client: TestClient, db_session, patch_presign):
+    # 방문자에게는 공개+ready 영상만 — 비공개/처리중 영상의 제목·썸네일 유출 방지.
+    channel = _seed_mixed_visibility_channel(db_session, "someone")
+    data = client.get(f"/channel/{channel.id}", headers=JSON).json()
+    assert [v["title"] for v in data["videos"]] == ["테스트영상"]
+    assert data["total"] == 1
+    assert data["video_count"] == 1
+
+
+def test_get_channel_hides_nonpublic_videos_from_stranger(auth_client, db_session, patch_presign):
+    client, _ = auth_client
+    channel = _seed_mixed_visibility_channel(db_session, "someone")
+    data = client.get(f"/channel/{channel.id}", headers=JSON).json()
+    assert data["total"] == 1
+
+
+def test_get_channel_owner_sees_all_videos(auth_client, db_session, patch_presign):
+    # 소유자는 채널 관리 탭에서 비공개/처리중 영상도 관리해야 하므로 전체를 본다.
+    client, username = auth_client
+    channel = _seed_mixed_visibility_channel(db_session, username)
+    data = client.get(f"/channel/{channel.id}", headers=JSON).json()
+    assert data["total"] == 3
+    assert {v["title"] for v in data["videos"]} == {"테스트영상", "비공개영상", "처리중영상"}
 
 
 # ── 수정 ─────────────────────────────────────────────────
@@ -184,16 +242,78 @@ def test_update_channel_avatar(auth_client, db_session, patch_presign, monkeypat
     client, username = auth_client
     channel = _seed_channel_with_video(db_session, username)
     monkeypatch.setattr(
-        user_avatar, "upload_user_avatar", lambda user_id, f: f"avatars/{user_id}.png"
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: f"avatars/{user_id}.png"
     )
     res = client.patch(
         f"/channel/{channel.id}",
-        files={"avatar": ("pic.png", b"\x89PNG", "image/png")},
+        files={"avatar": ("pic.png", _image_bytes("PNG"), "image/png")},
     )
     assert res.status_code == 200
     assert res.json()["avatar_url"] == f"signed://avatars/{username}.png"
     db_session.expire_all()
     assert db_session.get(User, username).avatar_url == f"avatars/{username}.png"
+
+
+# ── 아바타 업로드 검증(화이트리스트·크기·재인코딩) ─────────
+
+def test_avatar_rejects_svg(auth_client, monkeypatch):
+    # avatars/*는 public-read 버킷 — SVG/HTML이 그대로 저장되면 stored XSS가 된다.
+    client, _ = auth_client
+    monkeypatch.setattr(
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: "avatars/x.svg"
+    )
+    res = client.post(
+        "/channel",
+        files={"avatar": ("evil.svg", b"<svg onload=alert(1)>", "image/svg+xml")},
+    )
+    assert res.status_code == 400
+
+
+def test_avatar_rejects_html_disguised_as_png(auth_client, monkeypatch):
+    # content-type만 통과시키고 실제 내용이 이미지가 아니면 Pillow 재인코딩 단계에서 거른다.
+    client, _ = auth_client
+    monkeypatch.setattr(
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: "avatars/x.png"
+    )
+    res = client.post(
+        "/channel",
+        files={"avatar": ("x.png", b"<html><script>alert(1)</script></html>", "image/png")},
+    )
+    assert res.status_code == 400
+
+
+def test_avatar_rejects_oversized_image(auth_client, monkeypatch):
+    client, _ = auth_client
+    monkeypatch.setattr(
+        user_avatar, "upload_user_avatar", lambda user_id, *a, **k: "avatars/x.png"
+    )
+    monkeypatch.setattr(objects, "MAX_IMAGE_BYTES", 64)  # 테스트용으로 상한을 줄인다
+    res = client.post(
+        "/channel",
+        files={"avatar": ("big.png", _image_bytes("PNG") + b"\x00" * 128, "image/png")},
+    )
+    assert res.status_code == 413
+
+
+def test_avatar_upload_reencodes_and_forces_extension(auth_client, monkeypatch):
+    # 확장자는 클라이언트 파일명이 아니라 검증된 content-type 맵에서 강제된다.
+    client, username = auth_client
+    captured = {}
+
+    def fake_upload(user_id, data, content_type, ext):
+        captured.update(user_id=user_id, data=data, content_type=content_type, ext=ext)
+        return f"avatars/{user_id}{ext}"
+
+    monkeypatch.setattr(user_avatar, "upload_user_avatar", fake_upload)
+    res = client.post(
+        "/channel",
+        files={"avatar": ("이상한이름.exe", _image_bytes("PNG"), "image/png")},
+    )
+    assert res.status_code == 201
+    assert captured["ext"] == ".png"
+    assert captured["content_type"] == "image/png"
+    # 재인코딩된 바이트는 유효한 PNG여야 한다.
+    assert Image.open(io.BytesIO(captured["data"])).format == "PNG"
 
 
 def test_get_channel_total_views_sums_videos(client: TestClient, db_session, patch_presign):

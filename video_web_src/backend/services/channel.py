@@ -12,6 +12,7 @@ from ..data import (
     video as video_data,
 )
 from ..model import ChannelCreateForm, ChannelUpdateForm
+from . import avatar as avatar_service
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,9 @@ def create_channel(session: Session, current_user, form: ChannelCreateForm) -> d
         # 이미 채널이 있으면 어차피 아래에서 409이므로 불필요한 업로드를 피한다.
         if channel_data.get_channel_by_owner_id(session, current_user.id):
             raise HTTPException(status_code=409, detail="이미 채널이 있습니다.")
-        key = user_avatar.upload_user_avatar(current_user.id, form.avatar)
+        # 검증·재인코딩(400/413은 여기서) 후 검증된 바이트만 MinIO에 쓴다.
+        data, content_type, ext = avatar_service.process_uploaded_image(form.avatar)
+        key = user_avatar.upload_user_avatar(current_user.id, data, content_type, ext)
         owner = user_data.get_user_by_id(session, current_user.id)
         if owner:
             owner.avatar_url = key
@@ -45,7 +48,12 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
 
     owner = user_data.get_user_by_id(session, channel.owner_id)
-    videos, total = video_data.get_channel_videos_page(session, channel.id, page)
+    is_owner = current_user is not None and channel.owner_id == current_user.id
+    # 방문자에게는 공개+ready 영상만 노출한다(비공개/처리중 영상 메타데이터 유출 방지).
+    # 소유자는 채널 관리 탭에서 전체 영상을 관리해야 하므로 필터 없이 본다.
+    videos, total = video_data.get_channel_videos_page(
+        session, channel.id, page, public_only=not is_owner
+    )
     return {
         "id": channel.id,
         "name": owner.name if owner else "",
@@ -53,10 +61,11 @@ def get_channel_data(session: Session, channel_id: str, page: int, current_user)
         "owner_id": channel.owner_id,
         "created_at": channel.created_at,
         "video_count": total,
+        # 총 조회수는 전체 영상 합(필터와 무관 — 소개 탭 통계).
         "total_views": video_data.get_channel_total_views(session, channel.id),
         "avatar_url": objects.get_presigned_url(owner.avatar_url) if owner and owner.avatar_url else None,
         "subscribe_num": channel.subscribe_num,
-        "is_owner": current_user is not None and channel.owner_id == current_user.id,
+        "is_owner": is_owner,
         "is_subscribed": subscription_data.is_subscribed(
             session, current_user.id if current_user else None, channel.id
         ),
@@ -104,7 +113,8 @@ def update_channel_owned(session: Session, channel_id: str, current_user,
 
     avatar_key = None
     if form.avatar and form.avatar.filename:
-        avatar_key = user_avatar.upload_user_avatar(current_user.id, form.avatar)
+        data, content_type, ext = avatar_service.process_uploaded_image(form.avatar)
+        avatar_key = user_avatar.upload_user_avatar(current_user.id, data, content_type, ext)
 
     owner = user_data.get_user_by_id(session, channel.owner_id)
     channel_data.update_channel_profile(

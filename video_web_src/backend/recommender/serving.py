@@ -19,7 +19,7 @@ import json
 import logging
 import math
 import os
-from functools import lru_cache
+import threading
 from pathlib import Path
 
 from . import config
@@ -205,9 +205,25 @@ class TorchRecommender:
         )
 
 
-@lru_cache(maxsize=1)
+_recommender = None
+_recommender_lock = threading.Lock()
+
+
 def get_recommender():
-    """프로세스 1회 로드되는 추천기 싱글턴. 산출물/torch 부재 시 _NullRecommender."""
+    """프로세스 1회 로드되는 추천기 싱글턴. 산출물/torch 부재 시 _NullRecommender.
+
+    이중 검사 잠금 — lru_cache는 최초 동시 호출 시 각자 모델을 로드할 수 있어(결과는
+    같지만 무거운 로딩이 중복) 락으로 첫 로드를 직렬화한다. 이후 호출은 락 없이 반환.
+    """
+    global _recommender
+    if _recommender is None:
+        with _recommender_lock:
+            if _recommender is None:
+                _recommender = _load_recommender()
+    return _recommender
+
+
+def _load_recommender():
     try:
         model = TorchRecommender.load(ARTIFACT_DIR)
         log.info("추천 모델을 로드했습니다: %s", ARTIFACT_DIR)

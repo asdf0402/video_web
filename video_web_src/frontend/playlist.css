@@ -1,5 +1,8 @@
 /* 재생목록 상세 페이지 — 그리드/카드는 index.css를 재사용하고 상단 헤더 행만 정의한다. */
 
+/* hidden 속성이 author 스타일에 덮이지 않도록 강제한다(index.css와 동일한 안전망). */
+[hidden] { display: none !important; }
+
 /* index.css의 main margin-top은 카테고리 칩 바 높이를 포함하므로 여기선 되돌린다. */
 main {
     margin-top: 0;

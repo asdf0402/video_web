@@ -260,6 +260,26 @@ def test_playback_records_watch_history_for_logged_in(auth_client, db_session, p
     assert calls == [(username, video.id, None, channel.id, video.category_id)]
 
 
+def test_playback_count_zero_skips_view_and_history(auth_client, db_session, patch_external, monkeypatch):
+    # ?count=0(presigned 만료 복구·처리상태 폴링)은 조회수 증가·시청기록 기록을 모두 건너뛴다.
+    view_calls, history_calls = [], []
+    async def _capture(*a, **k):
+        history_calls.append(a)
+    monkeypatch.setattr(watch_history_data, "upsert_watch_history", _capture)
+    monkeypatch.setattr(video_data, "increment_view_count", lambda *a, **k: view_calls.append(a))
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="ready")
+
+    assert client.get(f"/video/{video.id}?count=0", headers=JSON).status_code == 200
+    assert view_calls == []
+    assert history_calls == []
+
+    # 파라미터 없는 일반 재조회는 그대로 집계된다.
+    assert client.get(f"/video/{video.id}", headers=JSON).status_code == 200
+    assert len(view_calls) == 1
+    assert len(history_calls) == 1
+
+
 def test_playback_no_history_for_anonymous(client: TestClient, db_session, patch_external, monkeypatch):
     calls = []
     async def _capture(*a, **k):
@@ -320,6 +340,18 @@ def test_history_lists_recent_with_meta(auth_client, db_session, patch_external,
     assert items[0]["thumbnail_url"] == "signed://videos/v1/thumbnail.jpg"
     assert items[0]["watched_at"] == "2026-06-08T00:00:00+00:00"
     assert items[0]["channel_name"] == "테스트유저"  # auth 유저(채널 소유자) 이름
+
+
+# ── 쿼리 파라미터 검증 ────────────────────────────────────
+
+def test_videos_page_zero_rejected(client: TestClient):
+    # page<=0은 음수 OFFSET(503)이 아니라 422로 선차단돼야 한다.
+    assert client.get("/videos?page=0").status_code == 422
+    assert client.get("/videos?page=-1").status_code == 422
+
+
+def test_videos_category_zero_rejected(client: TestClient):
+    assert client.get("/videos?category=0").status_code == 422
 
 
 # ── 댓글(comment) ─────────────────────────────────────────
@@ -393,6 +425,81 @@ def test_get_comments_allows_anonymous(client: TestClient, db_session, monkeypat
     res = client.get(f"/video/{video.id}/comments")
     assert res.status_code == 200
     assert res.json() == {"comments": [], "total": 0}
+
+
+# ── 댓글·좋아요 visibility 가드 ───────────────────────────
+# private/비ready 영상은 id를 알아도 소유자 외에는 댓글·좋아요에 접근 불가(404).
+
+def test_get_comments_missing_video_404(client: TestClient, monkeypatch):
+    async def _get(video_id, limit=50):
+        return []  # 호출되면 안 되지만 안전망으로 무력화
+    monkeypatch.setattr(comment_data, "get_comments", _get)
+    assert client.get("/video/no-such/comments").status_code == 404
+
+
+def test_get_comments_private_hidden_from_anonymous(client: TestClient, db_session, monkeypatch):
+    async def _get(video_id, limit=50):
+        return []
+    monkeypatch.setattr(comment_data, "get_comments", _get)
+    _, video = _seed_video(db_session, owner_id="someone", visibility="private")
+    assert client.get(f"/video/{video.id}/comments").status_code == 404
+
+
+def test_get_comments_private_visible_to_owner(auth_client, db_session, monkeypatch):
+    async def _get(video_id, limit=50):
+        return []
+    monkeypatch.setattr(comment_data, "get_comments", _get)
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, visibility="private")
+    assert client.get(f"/video/{video.id}/comments").status_code == 200
+
+
+def test_add_comment_private_video_forbidden_for_stranger(auth_client, db_session, monkeypatch):
+    async def _add(*a, **k):
+        raise AssertionError("가드가 막아야 하므로 호출되면 안 된다")
+    monkeypatch.setattr(comment_data, "add_comment", _add)
+    client, _ = auth_client
+    _, video = _seed_video(db_session, owner_id="someone", visibility="private")
+    assert client.post(f"/video/{video.id}/comments", json={"text": "안녕"}).status_code == 404
+
+
+def test_add_comment_processing_video_forbidden_for_stranger(auth_client, db_session, monkeypatch):
+    async def _add(*a, **k):
+        raise AssertionError("가드가 막아야 하므로 호출되면 안 된다")
+    monkeypatch.setattr(comment_data, "add_comment", _add)
+    client, _ = auth_client
+    _, video = _seed_video(db_session, owner_id="someone", status="processing")
+    assert client.post(f"/video/{video.id}/comments", json={"text": "안녕"}).status_code == 404
+
+
+def test_add_comment_processing_video_allowed_for_owner(auth_client, db_session, patch_external, monkeypatch):
+    async def _add(video_id, user_id, text):
+        return {"_id": "c1", "video_id": video_id, "user_id": user_id, "text": text,
+                "likes": 0, "created_at": "2026-06-08T00:00:00+00:00"}
+    monkeypatch.setattr(comment_data, "add_comment", _add)
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, status="processing")
+    assert client.post(f"/video/{video.id}/comments", json={"text": "내 영상"}).status_code == 201
+
+
+def test_like_private_video_forbidden_for_stranger(auth_client, db_session):
+    client, _ = auth_client
+    _, video = _seed_video(db_session, owner_id="someone", visibility="private")
+    assert client.post(f"/video/{video.id}/like").status_code == 404
+
+
+def test_like_processing_video_forbidden_for_stranger(auth_client, db_session):
+    client, _ = auth_client
+    _, video = _seed_video(db_session, owner_id="someone", status="processing")
+    assert client.post(f"/video/{video.id}/like").status_code == 404
+
+
+def test_like_private_video_allowed_for_owner(auth_client, db_session, patch_external):
+    client, username = auth_client
+    _, video = _seed_video(db_session, owner_id=username, visibility="private")
+    res = client.post(f"/video/{video.id}/like")
+    assert res.status_code == 200
+    assert res.json()["liked"] is True
 
 
 def test_delete_comment_requires_login(client: TestClient):
