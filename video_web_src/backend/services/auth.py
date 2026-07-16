@@ -110,8 +110,14 @@ def refresh_access_token(session: Session, refresh_token: str | None, response: 
     # 서버측 세션 행을 원자적으로 소비한다. 행이 없으면 이미 회전됐거나(재사용 시도)
     # 로그아웃으로 폐기된 토큰이므로 거부한다 — JWT는 stateless라 이 단계가 없으면
     # 회전 이전 토큰이 만료까지 계속 유효해 "회전"이 무의미해진다.
+    #
+    # 서명·만료가 유효한 refresh 토큰인데 세션 행이 없다는 건 이미 소비된 토큰의
+    # 재사용(탈취 정황)이다. 이 경우 해당 유저의 세션 패밀리 전체를 폐기해, 공격자가
+    # 먼저 회전시켜 얻은 도난 토큰 체인까지 끊는다(reuse detection). 정상 유저가 오래된
+    # 토큰을 재제출한 경우에도 전 세션이 로그아웃되지만, 이는 표준적인 트레이드오프다.
     jti = payload.get("jti")
     if not jti or not refresh_token_data.consume_refresh_session(session, jti):
+        refresh_token_data.delete_user_refresh_sessions(session, payload["sub"])
         raise HTTPException(status_code=401, detail="이미 사용되었거나 폐기된 토큰입니다.")
 
     # 탈퇴(삭제)된 계정의 토큰으로는 갱신할 수 없다. 세션 행은 위에서 이미 소비됐다.

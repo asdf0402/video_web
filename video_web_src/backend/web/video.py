@@ -2,6 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
+from ..limiter import limiter, COMMENT_RATE_LIMIT
 from .paths import FRONTEND_DIR
 from ..model import CommentCreateForm, VideoUpdateForm, WatchProgressForm
 from ..model import (
@@ -125,7 +126,9 @@ async def get_comments(
 
 
 @router.post("/video/{video_id}/comments", status_code=201, response_model=CommentOut)
+@limiter.limit(COMMENT_RATE_LIMIT)
 async def add_comment(
+    request: Request,
     video_id: str,
     form: CommentCreateForm,
     session: SessionDep,

@@ -179,3 +179,16 @@ def test_process_video_deleted_midway_not_resurrected(db_session, patch_transcod
         select(VideoVariant).where(VideoVariant.video_id == video_id)
     ).all() == []
     assert patch_transcode_external["cleanup"] == [video_id]  # 올린 객체는 정리
+
+
+# ── 업로드 입력 검증(제목 길이 상한) ─────────────────────────
+
+def test_upload_rejects_oversized_title(auth_client):
+    # 제목 길이 상한 초과는 폼 검증 단계에서 422로 거부된다(MinIO 접근 전).
+    client, _ = auth_client
+    res = client.post(
+        "/channel/upload",
+        data={"title": "a" * 101, "description": "", "visibility": "public"},
+        files={"file": ("v.mp4", b"data", "video/mp4")},
+    )
+    assert res.status_code == 422

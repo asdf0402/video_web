@@ -113,3 +113,18 @@ def test_logout_revokes_refresh_session(client: TestClient):
     assert client.post("/logout").status_code == 200
     _set_refresh_cookie(client, stolen_refresh)
     assert client.post("/refresh").status_code == 401
+
+
+def test_refresh_reuse_revokes_session_family(client: TestClient):
+    # 이미 소비된 토큰의 재사용(탈취 정황)은 해당 유저의 세션 패밀리 전체를 폐기한다 —
+    # 공격자가 먼저 회전시켜 얻은 최신 토큰(B)까지 함께 무효화돼야 한다.
+    _signup_and_login(client)
+    stolen = client.cookies.get("refresh_token")        # 탈취된(회전 전) 토큰 A
+    assert client.post("/refresh").status_code == 200   # 정상 회전 → 토큰 B 발급
+    live = client.cookies.get("refresh_token")          # 현재 유효한 토큰 B
+
+    _set_refresh_cookie(client, stolen)
+    assert client.post("/refresh").status_code == 401   # A 재사용 → 거부 + 패밀리 폐기
+
+    _set_refresh_cookie(client, live)
+    assert client.post("/refresh").status_code == 401   # B도 함께 무효화됨
