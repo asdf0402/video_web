@@ -77,7 +77,19 @@ docs/                 API 명세 / 할 일 목록
 
 ## 추천 시스템
 
-YouTube식 2단계 구성입니다. 자세한 내용과 학습 방법은 [`ml/README.md`](ml/README.md)에 있습니다.
+**1단계 검색(Two-Tower)** — Sampling-Bias-Corrected Neural Retrieval(2019) 기반.
+in-batch negatives에 logQ 보정을 적용해 인기 편향을 완화합니다.
+
+**2단계 랭킹(DNN)** — Deep Neural Networks for YouTube Recommendations(RecSys 2016) 기반.
+weighted logistic regression으로 시청시간을 가중해, 서빙 점수 exp(logit)이 기대 시청시간이 됩니다.
+
+**최종 재랭킹** — `ranking_score × softmax(user_weights / T)[category]`.
+온도 T는 환경변수로 조정 가능해 재학습 없이 개인화 강도를 바꿀 수 있습니다.
+
+학습과 서빙이 동일한 `nn.Module` 정의를 공유하므로 구조 드리프트가 발생하지 않습니다.
+카테고리 순서가 어긋나면 로드를 거부하고 폴백합니다.
+
+자세한 내용과 학습 방법은 [`ml/README.md`](ml/README.md)에 있습니다.
 
 ## 테스트
 
