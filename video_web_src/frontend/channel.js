@@ -23,17 +23,72 @@ function showToast(msg) {
     setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 300); }, 3000);
 }
 
+// 카드 메타 표기는 홈(index.js)과 같은 규칙을 쓴다.
+function formatViews(n) {
+    n = Number(n) || 0;
+    let body;
+    if (n >= 1e8) {
+        const v = n / 1e8;
+        body = (Number.isInteger(v) ? v : v.toFixed(1)) + '억';
+    } else if (n >= 1e4) {
+        const v = n / 1e4;
+        body = (Number.isInteger(v) ? v : v.toFixed(1)) + '만';
+    } else {
+        body = n.toLocaleString('ko-KR');
+    }
+    return `조회수 ${body}회`;
+}
+
+function formatRelativeTime(iso) {
+    if (!iso) return '';
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return '';
+    const sec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (sec < 60) return '방금 전';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}분 전`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}시간 전`;
+    const day = Math.floor(hr / 24);
+    if (day < 7) return `${day}일 전`;
+    if (day < 30) return `${Math.floor(day / 7)}주 전`;
+    if (day < 365) return `${Math.floor(day / 30)}개월 전`;
+    return `${Math.floor(day / 365)}년 전`;
+}
+
+function formatDuration(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+// 홈 카드와 같은 형태. 채널 페이지에서는 채널명 줄만 생략한다(같은 채널이니 중복).
 function createCard(video) {
-    const card = document.createElement('div');
+    const card = document.createElement('a');
     card.className = 'video-card';
+    card.href = `/video/${encodeURIComponent(video.id)}`;
     const thumb = video.thumbnail_url
-        ? `<img src="${esc(video.thumbnail_url)}" alt="${esc(video.title)}">`
+        ? `<img src="${esc(video.thumbnail_url)}" alt="" loading="lazy">`
         : `<div class="thumbnail-placeholder" aria-hidden="true"></div>`;
+    // 재생시간 배지는 응답에 duration_sec가 있을 때만 그린다(현재 ChannelVideoOut에는 없음).
+    const duration = video.duration_sec != null
+        ? `<span class="thumb-duration">${esc(formatDuration(video.duration_sec))}</span>`
+        : '';
+    const sub = [formatViews(video.views), formatRelativeTime(video.uploaded_at)]
+        .filter(Boolean)
+        .join(' · ');
     card.innerHTML = `
         <figure class="thumbnail">
             ${thumb}
-            <figcaption>${esc(video.title)}</figcaption>
+            ${duration}
         </figure>
+        <div class="card-info">
+            <span class="card-title">${esc(video.title)}</span>
+            <span class="card-sub">${esc(sub)}</span>
+        </div>
     `;
     return card;
 }
@@ -110,245 +165,6 @@ async function loadChannelPlaylists() {
     }
 }
 
-const STATUS_BADGES = {
-    processing: '<span class="manage-status processing">처리 중</span>',
-    failed: '<span class="manage-status failed">변환 실패</span>',
-};
-
-function manageRow(v) {
-    const date = v.uploaded_at
-        ? new Date(v.uploaded_at).toLocaleDateString('ko-KR')
-        : '';
-    const badge = STATUS_BADGES[v.status] || '';
-    return `
-    <div class="manage-video-row">
-        <div class="manage-thumb"></div>
-        <div class="manage-video-info">
-            <div class="manage-video-title">${esc(v.title)}${badge}</div>
-            <div class="manage-video-meta">${esc(date)} 업로드</div>
-        </div>
-        <div class="manage-video-stats">
-            <span>${(v.views || 0).toLocaleString()}<small>조회수</small></span>
-        </div>
-        <button class="manage-btn" type="button" data-action="edit" data-id="${esc(v.id)}">수정</button>
-    </div>`;
-}
-
-function renderManagePanel() {
-    return `
-        <div class="manage-section-bar">
-            <h2 class="manage-section-title">채널 정보 수정</h2>
-        </div>
-        <div class="channel-edit-form">
-            <div class="form-field">
-                <label class="field-label" for="ch-edit-name">채널 이름</label>
-                <input class="field-input" type="text" id="ch-edit-name" maxlength="50">
-            </div>
-            <div class="form-field">
-                <label class="field-label" for="ch-edit-desc">채널 설명</label>
-                <textarea class="field-input field-textarea" id="ch-edit-desc" rows="3"></textarea>
-            </div>
-            <div class="form-field">
-                <label class="field-label" for="ch-edit-avatar">아바타 이미지</label>
-                <input class="field-file" type="file" id="ch-edit-avatar" accept="image/*">
-            </div>
-            <div id="ch-edit-error" class="error-msg" hidden></div>
-            <button id="ch-edit-submit" class="submit-btn" type="button">저장</button>
-        </div>
-        <div class="manage-section-bar">
-            <h2 class="manage-section-title">영상 관리</h2>
-            <button class="manage-btn primary" type="button" data-route="upload">+ 업로드</button>
-        </div>
-        <div class="manage-video-list"></div>
-        <button class="manage-btn" type="button" id="manage-more" hidden>더 보기</button>`;
-}
-
-// ── 채널 정보 수정 ──────────────────────────────────────────────
-function setupChannelEdit(ch) {
-    const nameInput = document.getElementById('ch-edit-name');
-    const descInput = document.getElementById('ch-edit-desc');
-    const avatarInput = document.getElementById('ch-edit-avatar');
-    const errorEl = document.getElementById('ch-edit-error');
-    const submitBtn = document.getElementById('ch-edit-submit');
-
-    // 사용자 입력을 innerHTML로 보간하지 않고 .value로 프리필한다.
-    nameInput.value = ch.name || '';
-    descInput.value = ch.description || '';
-
-    submitBtn.addEventListener('click', async () => {
-        errorEl.hidden = true;
-        const name = nameInput.value.trim();
-        if (!name) {
-            errorEl.textContent = '채널 이름을 입력해주세요.';
-            errorEl.hidden = false;
-            return;
-        }
-
-        // 바뀐 필드만 PATCH로 보낸다.
-        const form = new FormData();
-        if (name !== ch.name) form.append('name', name);
-        if (descInput.value !== ch.description) form.append('description', descInput.value);
-        if (avatarInput.files[0]) form.append('avatar', avatarInput.files[0]);
-        if ([...form.keys()].length === 0) {
-            showToast('변경된 내용이 없습니다.');
-            return;
-        }
-
-        submitBtn.disabled = true;
-        try {
-            const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}`, {
-                method: 'PATCH',
-                body: form,
-            });
-            if (res.status === 401) {
-                location.href = '/login-page';
-                return;
-            }
-            if (!res.ok) {
-                let detail = `수정에 실패했습니다. (${res.status})`;
-                try {
-                    const data = await res.json();
-                    if (typeof data.detail === 'string') detail = data.detail;
-                } catch { /* JSON 아님 — 기본 메시지 유지 */ }
-                errorEl.textContent = detail;
-                errorEl.hidden = false;
-                return;
-            }
-            const data = await res.json();
-            // 배너/소개 탭 DOM을 즉시 갱신하고, 이후 비교 기준(ch)도 맞춘다.
-            ch.name = data.name;
-            ch.description = data.description;
-            document.getElementById('channel-name').textContent = data.name;
-            document.getElementById('channel-desc').textContent = data.description;
-            document.getElementById('about-desc').textContent = data.description;
-            if (data.avatar_url) {
-                const avatarEl = document.getElementById('channel-avatar');
-                avatarEl.style.cssText = `background-image:url("${data.avatar_url}");background-size:cover;background-position:center`;
-                avatarEl.textContent = '';
-            }
-            avatarInput.value = '';
-            showToast('채널 정보가 수정되었습니다.');
-        } catch (err) {
-            console.error(err);
-            errorEl.textContent = '서버에 연결할 수 없습니다.';
-            errorEl.hidden = false;
-        } finally {
-            submitBtn.disabled = false;
-        }
-    });
-}
-
-// 수정 모달 프리필용 — 관리 목록의 영상 메타를 id로 찾는다(loadManageVideos가 채운다).
-const MANAGE_VIDEOS = new Map();
-let managePage = 1;
-
-// reset=true: 첫 로드/수정 저장 후(1페이지부터 다시). false: '더 보기'로 다음 페이지 누적.
-// 영상이 많은 채널도 뒷페이지 영상을 관리할 수 있도록 페이지네이션한다(백엔드 ?page= 재사용).
-async function loadManageVideos(reset = true) {
-    const container = document.querySelector('.manage-video-list');
-    const moreBtn = document.getElementById('manage-more');
-    if (!container) return;
-    if (reset) {
-        managePage = 1;
-        MANAGE_VIDEOS.clear();
-        container.innerHTML = '';
-    }
-    const res = await fetch(`/channel/${encodeURIComponent(CH_ID)}?page=${managePage}`, { headers: { Accept: 'application/json' } });
-    if (!res.ok) {
-        container.innerHTML = '<p style="padding:1rem;color:#888">영상 목록을 불러올 수 없습니다.</p>';
-        if (moreBtn) moreBtn.hidden = true;
-        return;
-    }
-    const data = await res.json();
-    data.videos.forEach(v => MANAGE_VIDEOS.set(v.id, v));
-    if (data.total === 0) {
-        container.innerHTML = '<p style="padding:1rem;color:#888">업로드된 영상이 없습니다.</p>';
-    } else {
-        container.insertAdjacentHTML('beforeend', data.videos.map(manageRow).join(''));
-    }
-    managePage++;
-    if (moreBtn) moreBtn.hidden = MANAGE_VIDEOS.size >= data.total;
-}
-
-// ── 영상 정보 수정 모달 ─────────────────────────────────────────
-function setupEditModal() {
-    const modal = document.getElementById('edit-modal');
-    const titleInput = document.getElementById('edit-video-title');
-    const descInput = document.getElementById('edit-video-desc');
-    const visibilityInput = document.getElementById('edit-video-visibility');
-    const errorEl = document.getElementById('edit-error');
-    const submitBtn = document.getElementById('edit-submit');
-    let editingId = null;
-
-    function openModal(video) {
-        editingId = video.id;
-        titleInput.value = video.title || '';
-        descInput.value = video.description || '';
-        visibilityInput.value = video.visibility || 'public';
-        errorEl.hidden = true;
-        modal.hidden = false;
-    }
-    function closeModal() { modal.hidden = true; }
-
-    // 관리 목록의 '수정' 버튼(위임) → 프리필된 모달을 연다.
-    document.getElementById('tab-manage')?.addEventListener('click', e => {
-        const btn = e.target.closest('[data-action="edit"]');
-        if (!btn) return;
-        const video = MANAGE_VIDEOS.get(btn.dataset.id);
-        if (video) openModal(video);
-    });
-
-    modal.querySelector('[data-action="close-edit"]').addEventListener('click', closeModal);
-    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && !modal.hidden) closeModal();
-    });
-
-    submitBtn.addEventListener('click', async () => {
-        const title = titleInput.value.trim();
-        if (!title) {
-            errorEl.textContent = '제목을 입력해주세요.';
-            errorEl.hidden = false;
-            return;
-        }
-        submitBtn.disabled = true;
-        try {
-            const res = await fetch(`/video/${encodeURIComponent(editingId)}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title,
-                    description: descInput.value,
-                    visibility: visibilityInput.value,
-                }),
-            });
-            if (res.status === 401) {
-                location.href = '/login-page';
-                return;
-            }
-            if (!res.ok) {
-                let detail = `수정에 실패했습니다. (${res.status})`;
-                try {
-                    const data = await res.json();
-                    if (data.detail) detail = typeof data.detail === 'string' ? data.detail : detail;
-                } catch { /* JSON 아님 — 기본 메시지 유지 */ }
-                errorEl.textContent = detail;
-                errorEl.hidden = false;
-                return;
-            }
-            showToast('수정되었습니다.');
-            closeModal();
-            loadManageVideos();
-        } catch (err) {
-            console.error(err);
-            errorEl.textContent = '서버에 연결할 수 없습니다.';
-            errorEl.hidden = false;
-        } finally {
-            submitBtn.disabled = false;
-        }
-    });
-}
-
 // ── Channel init ───────────────────────────────────────────────
 async function initChannel() {
     let ch;
@@ -365,7 +181,8 @@ async function initChannel() {
 
     const avatarEl = document.getElementById('channel-avatar');
     if (ch.avatar_url) {
-        avatarEl.style.cssText = `background-image:url("${ch.avatar_url}");background-size:cover;background-position:center`;
+        // encodeURI로 "를 %22로 만들어 url("…") 밖으로 빠져나가는 CSS 주입을 막는다.
+        avatarEl.style.backgroundImage = `url("${encodeURI(ch.avatar_url)}")`;
         avatarEl.textContent = '';
     } else {
         avatarEl.textContent = (ch.name?.[0] ?? '?').toUpperCase();
@@ -386,20 +203,14 @@ async function initChannel() {
 
     // 재생목록 탭은 첫 활성화 때 lazy-load(loadChannelPlaylists). 게시판은 아직 백엔드가 없다.
     document.getElementById('board-list').innerHTML =
-        '<p style="padding:1rem;color:#888">게시판 기능은 준비 중입니다.</p>';
+        '<p class="board-pending">게시판 기능은 준비 중입니다.</p>';
 
+    // 관리는 더 이상 공개 탭이 아니라 별도 화면이다. 여기서 버튼을 감추는 건 편의일 뿐이고,
+    // 실제 차단은 서버가 /channel/{id}/manage 에서 소유권을 확인해 리다이렉트로 처리한다.
     if (IS_OWNER) {
-        document.getElementById('tab-manage').innerHTML = renderManagePanel();
-        setupUpload();
-        setupEditModal();
-        setupChannelEdit(ch);
-        loadManageVideos();
-        document.getElementById('manage-more')?.addEventListener('click', () => {
-            loadManageVideos(false).catch(console.error);
-        });
-    } else {
-        document.getElementById('tabbtn-manage')?.remove();
-        document.getElementById('tab-manage')?.remove();
+        const manageLink = document.getElementById('manage-link');
+        manageLink.href = `/channel/${encodeURIComponent(CH_ID)}/manage`;
+        manageLink.hidden = false;
     }
 
     setupTabs();
@@ -490,153 +301,6 @@ function setupSubscribeToggle(initialSubscribed) {
         } finally {
             subBtn.disabled = false;
         }
-    });
-}
-
-// ── Upload ─────────────────────────────────────────────────────
-function setupUpload() {
-    const modal = document.getElementById('upload-modal');
-    const dropZone = document.getElementById('drop-zone');
-    const videoInput = document.getElementById('video-file');
-    const fileInfo = document.getElementById('file-info');
-    const thumbInput = document.getElementById('thumb-file');
-    const thumbPreview = document.getElementById('thumb-preview');
-    const titleInput = document.getElementById('up-title');
-    const descInput = document.getElementById('up-desc');
-    const visibilityInput = document.getElementById('up-visibility');
-    const errorEl = document.getElementById('upload-error');
-    const submitBtn = document.getElementById('upload-submit');
-    const progressEl = document.getElementById('upload-progress');
-    const progressFill = document.getElementById('upload-progress-fill');
-    const progressPct = document.getElementById('upload-progress-pct');
-
-    function showError(msg) {
-        errorEl.textContent = msg;
-        errorEl.hidden = false;
-    }
-    function clearError() { errorEl.hidden = true; }
-
-    function formatSize(bytes) {
-        if (bytes >= 1024 * 1024 * 1024) return (bytes / 1024 / 1024 / 1024).toFixed(1) + ' GB';
-        if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
-        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
-    }
-
-    function showFile(file) {
-        if (!file) return;
-        fileInfo.innerHTML = `${esc(file.name)}<small>${esc(formatSize(file.size))}</small>`;
-        fileInfo.hidden = false;
-    }
-
-    function openModal() {
-        clearError();
-        modal.hidden = false;
-    }
-    function closeModal() {
-        modal.hidden = true;
-    }
-
-    document.getElementById('tab-manage')?.addEventListener('click', e => {
-        if (e.target.closest('[data-route="upload"]')) openModal();
-    });
-
-    modal.querySelector('[data-action="close-upload"]').addEventListener('click', closeModal);
-    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-    document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && !modal.hidden) closeModal();
-    });
-
-    dropZone.addEventListener('click', () => videoInput.click());
-    dropZone.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); videoInput.click(); }
-    });
-    videoInput.addEventListener('change', () => showFile(videoInput.files[0]));
-
-    dropZone.addEventListener('dragover', e => {
-        e.preventDefault();
-        dropZone.classList.add('dragover');
-    });
-    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-    dropZone.addEventListener('drop', e => {
-        e.preventDefault();
-        dropZone.classList.remove('dragover');
-        const file = e.dataTransfer.files[0];
-        if (file && file.type.startsWith('video/')) {
-            videoInput.files = e.dataTransfer.files;
-            showFile(file);
-        }
-    });
-
-    thumbInput.addEventListener('change', () => {
-        const file = thumbInput.files[0];
-        if (file) {
-            thumbPreview.src = URL.createObjectURL(file);
-            thumbPreview.hidden = false;
-        } else {
-            thumbPreview.hidden = true;
-        }
-    });
-
-    submitBtn.addEventListener('click', () => {
-        clearError();
-        const videoFile = videoInput.files[0];
-        const title = titleInput.value.trim();
-
-        if (!videoFile) { showError('동영상 파일을 선택해주세요.'); return; }
-        if (!title) { showError('제목을 입력해주세요.'); return; }
-
-        const form = new FormData();
-        form.append('file', videoFile);
-        form.append('title', title);
-        form.append('description', descInput.value.trim());
-        form.append('visibility', visibilityInput.value);
-        form.append('channel', CH_ID ?? '');
-        if (thumbInput.files[0]) form.append('thumbnail', thumbInput.files[0]);
-
-        submitBtn.disabled = true;
-        submitBtn.textContent = '업로드 중...';
-        progressEl.hidden = false;
-        progressFill.style.width = '0%';
-        progressPct.textContent = '0%';
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/channel/upload');
-
-        xhr.upload.addEventListener('progress', e => {
-            if (!e.lengthComputable) return;
-            const pct = Math.round((e.loaded / e.total) * 100);
-            progressFill.style.width = pct + '%';
-            progressPct.textContent = pct + '%';
-        });
-
-        function restoreButton() {
-            submitBtn.disabled = false;
-            submitBtn.textContent = '업로드';
-            progressEl.hidden = true;
-        }
-
-        xhr.addEventListener('load', () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-                showToast('업로드 접수됨, 처리 중입니다.');
-                closeModal();
-                setTimeout(() => location.reload(), 800);
-            } else {
-                let detail = `업로드에 실패했습니다. (${xhr.status})`;
-                try {
-                    const data = JSON.parse(xhr.responseText);
-                    if (data.detail) detail = data.detail;
-                } catch { /* 본문이 JSON이 아니면 기본 메시지 유지 */ }
-                showError(detail);
-                restoreButton();
-            }
-        });
-
-        xhr.addEventListener('error', () => {
-            showError('서버에 연결할 수 없습니다.');
-            restoreButton();
-        });
-
-        xhr.send(form);
     });
 }
 

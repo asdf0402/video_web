@@ -3,17 +3,8 @@
 /* hidden 속성이 author 스타일에 덮이지 않도록 강제한다(index.css와 동일한 안전망). */
 [hidden] { display: none !important; }
 
+/* 색 토큰은 tokens.css. 여기엔 설정 전용 레이아웃 값만 둔다. */
 :root {
-    --bg: #f7f7f7;
-    --surface: #ffffff;
-    --border: #ebebeb;
-    --text-primary: #111;
-    --text-secondary: #888;
-    --text-muted: #bbb;
-    --accent: #111;
-    --danger: #e03e2d;
-    --header-h: 56px;
-    --nav-h: 52px;
     --radius: 12px;
 }
 
@@ -21,8 +12,8 @@ html, body { height: 100%; overflow: hidden; }
 
 body {
     font-family: 'Noto Sans KR', -apple-system, sans-serif;
-    background: var(--bg);
-    color: var(--text-primary);
+    background: var(--color-surface);
+    color: var(--color-text);
 }
 
 /* ── HEADER ── */
@@ -30,22 +21,22 @@ header {
     position: fixed;
     top: 0; left: 0; right: 0;
     height: var(--header-h);
-    background: var(--surface);
+    background: var(--color-bg);
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 0 16px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--color-border);
     z-index: 200;
 }
 .header-back {
     width: 36px; height: 36px;
     display: flex; align-items: center; justify-content: center;
     border: none; background: none; cursor: pointer;
-    border-radius: 50%; color: var(--text-primary);
+    border-radius: 50%; color: var(--color-text);
     transition: background 0.12s;
 }
-.header-back:hover { background: #f0f0f0; }
+.header-back:hover { background: var(--color-surface); }
 .header-back svg { width: 20px; height: 20px; }
 .header-title {
     font-size: 17px; font-weight: 700; letter-spacing: -0.3px;
@@ -86,21 +77,21 @@ header {
 
 /* ── PROFILE CARD ── */
 .profile-card {
-    background: var(--surface);
+    background: var(--color-bg);
     border-radius: var(--radius);
     padding: 18px;
     display: flex;
     align-items: center;
     gap: 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--color-border);
 }
 .profile-avatar {
     width: 56px; height: 56px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #c8f0ff 0%, #a8e4ff 100%);
+    background: var(--brand-100);
     flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
-    font-size: 20px; font-weight: 700; color: #3a8fb5;
+    font-size: 20px; font-weight: 700; color: var(--brand-ink);
     position: relative;
 }
 .profile-avatar.has-image {
@@ -111,31 +102,31 @@ header {
 .avatar-edit-btn {
     position: absolute; bottom: -2px; right: -2px;
     width: 20px; height: 20px;
-    background: #111; border-radius: 50%;
+    background: var(--brand-ink); border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
-    cursor: pointer; border: 2px solid var(--surface);
+    cursor: pointer; border: 2px solid var(--color-bg);
 }
 .avatar-edit-btn svg { width: 9px; height: 9px; color: #fff; }
 .profile-info { flex: 1; min-width: 0; }
 .profile-name { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
-.profile-email { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.profile-email { font-size: 12px; color: var(--color-faint); margin-top: 2px; }
 .profile-edit-btn {
     flex-shrink: 0;
     padding: 7px 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--color-border);
     border-radius: 999px;
-    background: var(--surface);
+    background: var(--color-bg);
     font-family: inherit; font-size: 12px; font-weight: 600;
-    color: var(--text-primary); cursor: pointer;
+    color: var(--color-text); cursor: pointer;
     transition: background 0.12s;
 }
-.profile-edit-btn:hover { background: #f5f5f5; }
+.profile-edit-btn:hover { background: var(--color-surface); }
 
 /* ── ACCORDION CARD ── */
 .acc-card {
-    background: var(--surface);
+    background: var(--color-bg);
     border-radius: var(--radius);
-    border: 1px solid var(--border);
+    border: 1px solid var(--color-border);
     overflow: hidden;
 }
 
@@ -149,23 +140,23 @@ header {
     text-align: left;
     transition: background 0.1s;
 }
-.acc-trigger:hover { background: #fafafa; }
+.acc-trigger:hover { background: var(--color-surface-soft); }
 
 .acc-icon {
     width: 34px; height: 34px;
-    border-radius: 8px; background: #f4f4f4;
+    border-radius: 8px; background: var(--color-surface);
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0;
 }
-.acc-icon svg { width: 17px; height: 17px; color: #555; }
+.acc-icon svg { width: 17px; height: 17px; color: var(--color-muted); }
 
 .acc-label-wrap { flex: 1; min-width: 0; }
-.acc-label { font-size: 14px; font-weight: 600; color: var(--text-primary); }
-.acc-sub { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+.acc-label { font-size: 14px; font-weight: 600; color: var(--color-text); }
+.acc-sub { font-size: 12px; color: var(--color-faint); margin-top: 1px; }
 
 .acc-chevron {
     width: 17px; height: 17px;
-    color: var(--text-muted);
+    color: var(--color-border-strong);
     transition: transform 0.22s ease;
     flex-shrink: 0;
 }
@@ -184,7 +175,7 @@ header {
 .acc-inner {
     overflow: hidden;
     min-height: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--color-border);
 }
 
 /* ── ROW ── */
@@ -199,9 +190,9 @@ header {
     content: '';
     position: absolute;
     bottom: 0; left: 18px; right: 18px;
-    height: 1px; background: var(--border);
+    height: 1px; background: var(--color-border);
 }
-.row:hover { background: #fafafa; }
+.row:hover { background: var(--color-surface-soft); }
 .row.no-hover { cursor: default; }
 .row.no-hover:hover { background: none; }
 
@@ -210,18 +201,18 @@ header {
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0;
 }
-.row-icon svg { width: 16px; height: 16px; color: #777; }
+.row-icon svg { width: 16px; height: 16px; color: var(--color-muted); }
 
 .row-body { flex: 1; min-width: 0; }
-.row-label { font-size: 14px; font-weight: 500; color: var(--text-primary); }
-.row-sub { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+.row-label { font-size: 14px; font-weight: 500; color: var(--color-text); }
+.row-sub { font-size: 12px; color: var(--color-faint); margin-top: 1px; }
 
 .row-right {
     flex-shrink: 0; display: flex; align-items: center; gap: 6px;
 }
-.row-value { font-size: 13px; color: var(--text-secondary); }
+.row-value { font-size: 13px; color: var(--color-faint); }
 
-.chevron { width: 15px; height: 15px; color: var(--text-muted); }
+.chevron { width: 15px; height: 15px; color: var(--color-border-strong); }
 
 /* ── TOGGLE ── */
 .toggle {
@@ -230,7 +221,7 @@ header {
 .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
 .toggle-track {
     position: absolute; inset: 0;
-    background: #e0e0e0; border-radius: 999px; cursor: pointer;
+    background: var(--color-border-strong); border-radius: 999px; cursor: pointer;
     transition: background 0.2s;
 }
 .toggle-track::after {
@@ -240,7 +231,7 @@ header {
     box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     transition: transform 0.2s;
 }
-.toggle input:checked + .toggle-track { background: #111; }
+.toggle input:checked + .toggle-track { background: var(--brand-ink); }
 .toggle input:checked + .toggle-track::after { transform: translateX(18px); }
 
 /* ── BADGE ── */
@@ -248,33 +239,13 @@ header {
     padding: 3px 8px; border-radius: 999px;
     font-size: 11px; font-weight: 700;
 }
-.badge-new { background: #e8f5ff; color: #0077cc; }
+.badge-new { background: var(--brand-100); color: var(--brand-ink); }
 
 /* ── DANGER ── */
-.row-danger .row-label { color: var(--danger); }
-.row-danger .row-icon svg { color: var(--danger); }
+.row-danger .row-label { color: var(--color-down); }
+.row-danger .row-icon svg { color: var(--color-down); }
 
-/* ── BOTTOM NAV ── */
-#nav_under {
-    position: fixed;
-    bottom: 0; left: 0; right: 0;
-    height: var(--nav-h);
-    display: flex; align-items: center;
-    padding: 4px 8px; gap: 5px;
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    z-index: 100;
-}
-.nav-btn {
-    flex: 1; height: 36px; border: none; border-radius: 999px;
-    font-size: 13px; font-weight: 600; font-family: inherit;
-    cursor: pointer; transition: background 0.12s;
-}
-.nav-home { background: #111; color: #fff; }
-.nav-home:hover { background: #333; }
-.nav-other { background: #f4f4f4; color: #555; }
-.nav-other:hover { background: #ebebeb; }
-.nav-active { background: #c8f0ff; color: #111; }
+/* 하단 네비게이션은 nav.css 참조. */
 
 /* ── MODAL ── */
 .modal-overlay {
@@ -288,7 +259,7 @@ header {
 .modal-overlay.open { opacity: 1; pointer-events: all; }
 .modal-sheet {
     width: 100%; max-width: 640px; margin: 0 auto;
-    background: var(--surface);
+    background: var(--color-bg);
     border-radius: 20px 20px 0 0;
     padding: 20px 20px 40px;
     transform: translateY(100%);
@@ -296,52 +267,52 @@ header {
 }
 .modal-overlay.open .modal-sheet { transform: translateY(0); }
 .modal-handle {
-    width: 36px; height: 4px; background: #e0e0e0;
+    width: 36px; height: 4px; background: var(--color-border-strong);
     border-radius: 2px; margin: 0 auto 20px;
 }
 .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; }
 .modal-option {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 14px 0; border-bottom: 1px solid var(--border);
+    padding: 14px 0; border-bottom: 1px solid var(--color-border);
     cursor: pointer; font-size: 14px; font-weight: 500;
     transition: color 0.1s;
 }
 .modal-option:last-child { border-bottom: none; }
-.modal-option:hover { color: #555; }
-.modal-option.selected { color: var(--accent); font-weight: 700; }
-.modal-check { width: 18px; height: 18px; color: var(--accent); }
-.modal-info { font-size: 14px; color: #888; line-height: 1.6; padding: 4px 0; }
+.modal-option:hover { color: var(--color-muted); }
+.modal-option.selected { color: var(--brand-ink); font-weight: 700; }
+.modal-check { width: 18px; height: 18px; color: var(--brand-ink); }
+.modal-info { font-size: 14px; color: var(--color-faint); line-height: 1.6; padding: 4px 0; }
 .modal-form { display: flex; flex-direction: column; gap: 12px; }
-.modal-desc { font-size: 13px; color: #888; line-height: 1.6; margin: 0; }
+.modal-desc { font-size: 13px; color: var(--color-faint); line-height: 1.6; margin: 0; }
 .modal-field { display: flex; flex-direction: column; gap: 6px; }
-.modal-field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.modal-field label { font-size: 12px; font-weight: 600; color: var(--color-faint); }
 .modal-input {
     width: 100%;
     padding: 11px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--color-border);
     border-radius: 10px;
     font-family: inherit; font-size: 14px;
-    color: var(--text-primary);
-    background: var(--surface);
+    color: var(--color-text);
+    background: var(--color-bg);
     outline: none;
     transition: border-color 0.12s;
 }
-.modal-input:focus { border-color: #a8e4ff; }
-.modal-error { font-size: 13px; color: #d93838; margin: 0; }
+.modal-input:focus { border-color: var(--brand-500); box-shadow: var(--focus-ring); }
+.modal-error { font-size: 13px; color: var(--color-down); margin: 0; }
 .modal-error[hidden] { display: none; }
 .modal-submit {
     margin-top: 4px;
     padding: 12px;
     border: none; border-radius: 10px;
-    background: #111; color: #fff;
+    background: var(--brand-ink); color: #fff;
     font-family: inherit; font-size: 14px; font-weight: 700;
     cursor: pointer;
     transition: background 0.12s;
 }
-.modal-submit:hover { background: #333; }
-.modal-submit:disabled { background: #999; cursor: default; }
-.modal-submit--danger { background: #d93838; }
-.modal-submit--danger:hover { background: #b52e2e; }
+.modal-submit:hover { background: var(--brand-800); }
+.modal-submit:disabled { background: var(--color-border-strong); cursor: default; }
+.modal-submit--danger { background: var(--color-down); }
+.modal-submit--danger:hover { background: var(--color-down); filter: brightness(0.88); }
 
 /* ───────────────────────── DESKTOP (사이드바 레이아웃) ───────────────────────── */
 @media (min-width: 900px) {
@@ -362,8 +333,8 @@ header {
         flex-direction: column;
         gap: 4px;
         padding: 8px;
-        background: var(--surface);
-        border: 1px solid var(--border);
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius);
     }
     .section-nav-item {
@@ -378,10 +349,10 @@ header {
         text-align: left;
         transition: background 0.12s;
     }
-    .section-nav-item:hover { background: #f5f5f5; }
-    .section-nav-item.active { background: #f0f0f0; }
-    .section-nav-item.active .acc-icon { background: #c8f0ff; }
-    .section-nav-item.active .acc-icon svg { color: #111; }
+    .section-nav-item:hover { background: var(--color-surface); }
+    .section-nav-item.active { background: var(--brand-100); }
+    .section-nav-item.active .acc-icon { background: var(--brand); }
+    .section-nav-item.active .acc-icon svg { color: var(--on-brand); }
 
     /* 본문 영역: 활성 섹션만 표시, 아코디언 비활성 */
     .main-content .acc-card { display: none; }
@@ -417,7 +388,7 @@ header {
 /* ── 추천 카테고리 가중치 ────────────────────────────────── */
 .weights-help {
     font-size: 12px;
-    color: var(--text-secondary);
+    color: var(--color-faint);
     margin: 0 0 12px;
     line-height: 1.5;
 }
@@ -427,20 +398,23 @@ header {
     grid-template-columns: 92px 1fr 24px;
     align-items: center;
     gap: 12px;
+    /* 세그먼트 컨트롤(weight-segments.css) 치수 — 설정은 팝오버보다 크게. */
+    --seg-h: 16px;
+    --seg-gap: 4px;
 }
 .weight-label {
     font-size: 13px;
-    color: var(--text-primary);
+    color: var(--color-text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.weight-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
 .weight-value {
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-primary);
+    color: var(--color-text);
     text-align: right;
+    font-feature-settings: 'tnum';
 }
 .weights-actions {
     display: flex;
@@ -452,10 +426,12 @@ header {
     padding: 8px 18px;
     border: none;
     border-radius: 8px;
-    background: var(--accent);
+    background: var(--brand-ink);
     color: #fff;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+    transition: background 0.12s;
 }
-.weights-status { font-size: 12px; color: var(--text-secondary); }
+.weights-save-btn:hover { background: var(--brand-800); }
+.weights-status { font-size: 12px; color: var(--color-faint); }

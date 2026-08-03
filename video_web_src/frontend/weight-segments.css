@@ -1,0 +1,17 @@
+/* weight-segments.css — 0~10 가중치 세그먼트 컨트롤(weight-segments.js).
+   치수는 쓰는 쪽이 --seg-h / --seg-gap 로 정한다: 홈 팝오버 14px/3px, 설정 16px/4px. */
+
+.wseg {
+    display: flex;
+    gap: var(--seg-gap, 3px);
+    cursor: pointer;
+}
+
+.wseg-cell {
+    flex: 1;
+    height: var(--seg-h, 14px);
+    border-radius: 2px;
+    background: var(--color-border);
+}
+
+.wseg-cell.filled { background: var(--brand-ink); }

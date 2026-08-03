@@ -7,22 +7,49 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <link rel="stylesheet" href="/static/header.css">
+    <link rel="stylesheet" href="/static/nav.css">
     <link rel="stylesheet" href="/static/library.css">
     <link rel="stylesheet" href="/static/auth.css">
 </head>
 <body>
 
     <header>
-        <label for="search-bar" class="visually-hidden">검색</label>
-        <input type="search" id="search-bar" placeholder="검색...">
+        <a class="brand" href="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 8 6 4-6 4V8z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>
+            <span>video_web</span>
+        </a>
+        <div class="search-wrap">
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <label for="search-bar" class="visually-hidden">검색</label>
+                <input type="search" id="search-bar" placeholder="검색...">
+            </div>
+        </div>
     </header>
 
     <nav id="nav_under">
-        <button class="category" data-route="/">카테고리</button>
-        <button class="nav-hot-video" data-route="/">핫한 동영상</button>
-        <button class="nav-home" data-route="/">홈</button>
-        <button class="nav-subscribe" data-route="/">구독</button>
-        <button class="nav-library" data-route="/library">라이브러리</button>
+        <button class="nav-item category" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            <span>카테고리</span>
+        </button>
+        <button class="nav-item nav-hot-video" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <span>핫한 동영상</span>
+        </button>
+        <button class="nav-item nav-home" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>홈</span>
+        </button>
+        <button class="nav-item nav-subscribe" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>구독</span>
+        </button>
+        <button class="nav-item nav-library" type="button" data-route="/library" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            <span>라이브러리</span>
+        </button>
     </nav>
 
     <main class="library-main">
@@ -32,22 +59,51 @@
             <a href="/login-page">여기를 눌러 로그인하세요</a>
         </div>
 
-        <section id="history-section" hidden>
-            <h2 class="section-title">시청 기록</h2>
-            <div id="history-list" class="history-list"></div>
-            <p id="history-empty" class="empty-msg" hidden>시청 기록이 없습니다.</p>
-        </section>
+        <!-- 섹션 순서는 사용 빈도 순으로 고정 —
+             내 재생목록 → 나중에 볼 동영상 → 시청 기록 → 좋아요 누른 영상 → 댓글을 단 영상 -->
 
-        <section id="playlists-section" hidden>
+        <section class="lib-section" id="playlists-section" hidden>
             <div class="section-head">
                 <h2 class="section-title">내 재생목록</h2>
-                <div class="pl-create">
-                    <input type="text" id="pl-new-name" placeholder="새 재생목록 이름" maxlength="100">
-                    <button type="button" id="pl-create-btn">만들기</button>
-                </div>
+                <span class="section-count" id="playlist-count"></span>
+                <button class="see-all" type="button" data-action="toggle-all" data-target="playlist-list" hidden>모두 보기</button>
             </div>
-            <div id="playlist-list" class="playlist-list"></div>
-            <p id="playlist-empty" class="empty-msg" hidden>재생목록이 없습니다.</p>
+            <div class="pl-create">
+                <input type="text" id="pl-new-name" placeholder="새 재생목록 이름" maxlength="100">
+                <button type="button" id="pl-create-btn">만들기</button>
+            </div>
+            <div id="playlist-list" class="card-grid"></div>
+        </section>
+
+        <section class="lib-section" id="watchlater-section">
+            <div class="section-head">
+                <h2 class="section-title">나중에 볼 동영상</h2>
+            </div>
+            <p class="pending-msg">나중에 볼 동영상 기능은 준비 중입니다.</p>
+        </section>
+
+        <section class="lib-section" id="history-section" hidden>
+            <div class="section-head">
+                <h2 class="section-title">시청 기록</h2>
+                <span class="section-count" id="history-count"></span>
+                <button class="see-all" type="button" data-action="toggle-all" data-target="history-list" hidden>모두 보기</button>
+            </div>
+            <div id="history-list" class="card-grid"></div>
+            <p id="history-empty" class="empty-msg" hidden>아직 시청한 영상이 없습니다. <a href="/">홈에서 영상 보기</a></p>
+        </section>
+
+        <section class="lib-section" id="liked-section">
+            <div class="section-head">
+                <h2 class="section-title">좋아요 누른 영상</h2>
+            </div>
+            <p class="pending-msg">좋아요 누른 영상 목록은 준비 중입니다.</p>
+        </section>
+
+        <section class="lib-section" id="commented-section">
+            <div class="section-head">
+                <h2 class="section-title">댓글을 단 영상</h2>
+            </div>
+            <p class="pending-msg">댓글을 단 영상 목록은 준비 중입니다.</p>
         </section>
     </main>
 

@@ -1,23 +1,5 @@
-/* 라이브러리 페이지 — 시청 기록(가로 행 카드) + 내 재생목록. 토큰은 index.css와 동일 값. */
-:root {
-    --header-h: 56px;
-    --nav-h: 50px;
-
-    --color-bg: #fff;
-    --color-text: #111;
-    --color-muted: #6b6b6b;
-    --color-faint: #8a8a8a;
-    --color-border: #ebebeb;
-    --color-border-strong: #ddd;
-    --color-surface: #f5f5f5;
-    --color-surface-soft: #fafafa;
-
-    --accent-color: #111;
-    --accent-text: #fff;
-    --accent-hover: #333;
-
-    --card-radius: 8px;
-}
+/* 라이브러리 페이지 — 5개 섹션 세로 스택. 색·간격 토큰은 tokens.css, 헤더는 header.css,
+   하단 내비는 nav.css. */
 
 * {
     margin: 0;
@@ -29,131 +11,80 @@
 body {
     font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: var(--color-surface);
-    color: #333;
+    color: var(--color-text);
     overflow-x: hidden;
 }
 
-.visually-hidden {
-    position: absolute;
-    width: 1px; height: 1px;
-    padding: 0; margin: -1px;
-    overflow: hidden;
-    clip: rect(0,0,0,0);
-    white-space: nowrap;
-    border: 0;
-}
-
-/* 상단 헤더 - 검색바 (index.css와 동일) */
-header {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--header-h);
-    background-color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    z-index: 100;
-}
-
-#search-bar {
-    width: 100%;
-    max-width: 600px;
-    height: 36px;
-    padding: 0 16px;
-    border: 1px solid #ddd;
-    border-radius: 18px;
-    font-size: 14px;
-    font-family: inherit;
-    outline: none;
-    background-color: #f9f9f9;
-}
-#search-bar:focus { border-color: #999; background-color: #fff; }
-
-/* 하단 네비게이션 (index.css와 동일) */
-#nav_under {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: var(--nav-h);
-    display: flex;
-    align-items: center;
-    z-index: 100;
-    padding: 0;
-    gap: 8px;
-}
-
-.nav-home,
-.category,
-.nav-hot-video,
-.nav-subscribe,
-.nav-library {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 80%;
-    margin: 0;
-    border: none;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-    transition: transform 0.15s, box-shadow 0.15s;
-}
-.nav-home:hover,
-.category:hover,
-.nav-hot-video:hover,
-.nav-subscribe:hover,
-.nav-library:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
-}
-.nav-home { background: #fff; }
-.category,
-.nav-hot-video,
-.nav-subscribe,
-.nav-library { background: #b2f4ff; }
-
 /* ── 본문 ───────────────────────────────────────────────── */
 .library-main {
-    max-width: 900px;
+    max-width: 1100px;
     margin: var(--header-h) auto 0;
-    padding: 24px 16px calc(var(--nav-h) + 24px);
+    padding: 28px 20px 36px;
     display: flex;
     flex-direction: column;
-    gap: 32px;
+    gap: 40px;
+}
+
+.lib-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.section-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .section-title {
     font-size: 17px;
     font-weight: 700;
     color: var(--color-text);
-    margin-bottom: 14px;
 }
 
-.section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px;
+.section-count {
+    font-size: 12.5px;
+    color: var(--color-faint);
+    font-feature-settings: 'tnum';
 }
-.section-head .section-title { margin-bottom: 0; }
+
+/* 섹션은 기본 한 줄(5칸)만 보여주고, 「모두 보기」로 펼친다.
+   전체 목록 페이지가 아직 없어 이 버튼은 제자리에서 펼치기/접기로 동작한다. */
+.see-all {
+    margin-left: auto;
+    padding: 5px 12px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+.see-all:hover { border-color: var(--color-faint); color: var(--color-text); }
 
 .empty-msg {
-    padding: 24px 0;
+    padding: 8px 0;
     color: var(--color-muted);
-    font-size: 14px;
+    font-size: 13px;
+}
+.empty-msg a { color: var(--brand-ink); }
+
+/* 백엔드가 아직 없는 섹션 안내(채널 게시판 탭과 같은 패턴). */
+.pending-msg {
+    padding: 20px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--card-radius);
+    color: var(--color-muted);
+    font-size: 13px;
 }
 
 .login-needed {
     background: var(--color-bg);
+    border: 1px solid var(--color-border);
     border-radius: var(--card-radius);
     padding: 40px 20px;
     text-align: center;
@@ -162,79 +93,160 @@ header {
     gap: 8px;
 }
 .login-needed p { font-size: 15px; font-weight: 600; color: var(--color-text); }
-.login-needed a { font-size: 13px; color: var(--color-muted); }
+.login-needed a { font-size: 13px; color: var(--brand-ink); }
 
-/* ── 시청 기록: 가로 행 카드 ─────────────────────────────── */
-.history-list {
+/* ── 카드 그리드 ────────────────────────────────────────── */
+.card-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+}
+@media (max-width: 1024px) { .card-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px)  { .card-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* 접힌 상태에서는 첫 줄만 보인다(5칸 → 태블릿 3칸 → 모바일 2칸). */
+.card-grid.collapsed > :nth-child(n + 6) { display: none; }
+@media (max-width: 1024px) { .card-grid.collapsed > :nth-child(n + 4) { display: none; } }
+@media (max-width: 600px)  { .card-grid.collapsed > :nth-child(n + 3) { display: none; } }
+
+.lib-card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-}
-
-.history-row {
-    display: flex;
-    gap: 12px;
-    background: var(--color-bg);
-    border-radius: var(--card-radius);
-    padding: 10px;
+    gap: 8px;
     color: inherit;
     text-decoration: none;
+    min-width: 0;
 }
-.history-row:hover { background: var(--color-surface-soft); }
 
-.history-thumb {
+.lib-thumb {
     position: relative;
-    flex: 0 0 160px;
+    width: 100%;
     aspect-ratio: 16 / 9;
-    border-radius: 6px;
+    border-radius: 9px;
     overflow: hidden;
-    background: var(--color-surface);
+    background: var(--color-border);
 }
-.history-thumb img {
+.lib-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-}
-
-/* 이어보기 진행 바 (position_sec / duration_sec) */
-.history-progress {
-    position: absolute;
-    left: 0; right: 0; bottom: 0;
-    height: 4px;
-    background: rgba(0, 0, 0, 0.35);
-}
-.history-progress span {
     display: block;
-    height: 100%;
-    background: #e03e2d;
 }
 
-.history-info {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    justify-content: center;
-}
-.history-title {
-    font-size: 14px;
+.lib-title {
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.35;
     color: var(--color-text);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.history-sub {
+
+.lib-meta {
     font-size: 12px;
     color: var(--color-muted);
+    font-feature-settings: 'tnum';
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
-@media (max-width: 480px) {
-    .history-thumb { flex-basis: 120px; }
+/* 재생시간 배지 (나중에 볼 동영상 / 좋아요 누른 영상) */
+.lib-duration {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 500;
+    font-feature-settings: 'tnum';
+}
+
+/* 시청 기록: 배지 대신 이어보기 진행바 */
+.lib-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: rgba(0, 0, 0, 0.28);
+}
+.lib-progress span {
+    display: block;
+    height: 100%;
+    background: var(--play-red);
 }
 
 /* ── 내 재생목록 ────────────────────────────────────────── */
+/* 담긴 영상 수를 썸네일 하단에 얹는다. 그라디언트는 흰 숫자의 가독성 확보용. */
+.pl-count-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 16px 8px 6px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: right;
+    font-feature-settings: 'tnum';
+}
+
+.pl-card { position: relative; }
+
+.pl-delete {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+.pl-card:hover .pl-delete,
+.pl-delete:focus-visible { opacity: 1; }
+.pl-delete:hover { background: var(--color-down); }
+
+/* 마지막 칸: 새 재생목록 점선 타일 */
+.pl-new-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    aspect-ratio: 16 / 9;
+    border: 1px dashed var(--brand-300);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--brand-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+.pl-new-tile svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.pl-new-tile:hover { background: var(--brand-100); border-color: var(--brand-ink); }
+
+/* 인라인 생성 폼 */
 .pl-create { display: flex; gap: 8px; }
 .pl-create input {
     height: 34px;
@@ -244,65 +256,19 @@ header {
     font-size: 13px;
     font-family: inherit;
     outline: none;
+    background: var(--color-bg);
 }
-.pl-create input:focus { border-color: #999; }
+.pl-create input:focus { border-color: var(--brand-500); box-shadow: var(--focus-ring); }
 .pl-create button {
     border: none;
     border-radius: 8px;
     padding: 0 14px;
-    background: var(--accent-color);
-    color: var(--accent-text);
+    background: var(--brand-ink);
+    color: #fff;
     font-size: 13px;
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
 }
-.pl-create button:disabled { background: #ccc; cursor: not-allowed; }
-
-.playlist-list {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-}
-@media (max-width: 768px) { .playlist-list { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .playlist-list { grid-template-columns: 1fr; } }
-
-.pl-card {
-    position: relative;
-    display: block;
-    background: var(--color-bg);
-    border: 1px solid var(--color-border);
-    border-radius: var(--card-radius);
-    padding: 14px;
-    color: inherit;
-    text-decoration: none;
-}
-.pl-card:hover { border-color: #ccc; }
-.pl-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--color-text);
-    padding-right: 44px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-.pl-meta {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--color-muted);
-}
-.pl-delete {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    border: none;
-    border-radius: 6px;
-    background: var(--color-surface);
-    color: var(--color-muted);
-    padding: 4px 8px;
-    font-size: 12px;
-    font-family: inherit;
-    cursor: pointer;
-}
-.pl-delete:hover { background: var(--color-border-strong); }
+.pl-create button:hover { background: var(--brand-800); }
+.pl-create button:disabled { background: var(--color-border-strong); cursor: not-allowed; }

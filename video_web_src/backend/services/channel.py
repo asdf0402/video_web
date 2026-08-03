@@ -41,6 +41,23 @@ def create_channel(session: Session, current_user, form: ChannelCreateForm) -> d
     return {"id": channel.id, "name": current_user.name, "owner_id": channel.owner_id}
 
 
+def manage_access(session: Session, channel_id: str, current_user) -> str:
+    """채널 관리 화면 접근 판정을 반환한다: "ok" | "login" | "forbidden" | "missing".
+
+    관리 화면은 별도 URL이라 프런트에서 버튼을 숨기는 것만으로는 막을 수 없다 — URL을
+    직접 입력한 사람도 걸러야 하므로 소유권을 서버에서 확인한다. 판정만 돌려주고 응답
+    형태(리다이렉트/파일)는 웹 계층이 정한다(데이터·서비스 계층은 HTTP를 모른다).
+    """
+    channel = channel_data.get_channel_by_id(session, channel_id)
+    if channel is None:
+        return "missing"
+    if current_user is None:
+        return "login"
+    if channel.owner_id != current_user.id:
+        return "forbidden"
+    return "ok"
+
+
 def get_channel_data(session: Session, channel_id: str, page: int, current_user) -> dict:
     """채널 상세 + 동영상 페이지를 조합한 응답 데이터를 만든다. 없는 채널이면 404."""
     channel = channel_data.get_channel_by_id(session, channel_id)

@@ -329,3 +329,36 @@ def test_get_channel_total_views_sums_videos(client: TestClient, db_session, pat
     res = client.get(f"/channel/{channel.id}", headers=JSON)
     assert res.status_code == 200
     assert res.json()["total_views"] == 7  # 첫 영상 0 + 두번째 7
+
+
+# ── 채널 관리 화면 접근 권한 ─────────────────────────────
+# 관리 화면은 별도 URL이라 프런트에서 버튼을 숨기는 것만으로는 막을 수 없다.
+# URL을 직접 입력한 경우까지 서버가 걸러내는지 확인한다.
+
+def test_manage_page_for_owner(auth_client, db_session):
+    client, username = auth_client
+    channel = _seed_channel_with_video(db_session, username)
+    res = client.get(f"/channel/{channel.id}/manage")
+    assert res.status_code == 200
+    assert "text/html" in res.headers["content-type"]
+
+
+def test_manage_page_redirects_stranger_to_channel(auth_client, db_session):
+    """남의 채널 관리 URL을 직접 쳐도 그 채널 페이지로 돌려보낸다(관리 화면 미노출)."""
+    client, _ = auth_client
+    channel = _seed_channel_with_video(db_session, "someone")
+    res = client.get(f"/channel/{channel.id}/manage", follow_redirects=False)
+    assert res.status_code == 303
+    assert res.headers["location"] == f"/channel/{channel.id}"
+
+
+def test_manage_page_redirects_anonymous_to_login(client: TestClient, db_session):
+    channel = _seed_channel_with_video(db_session, "someone")
+    res = client.get(f"/channel/{channel.id}/manage", follow_redirects=False)
+    assert res.status_code == 303
+    assert res.headers["location"] == "/login-page"
+
+
+def test_manage_page_unknown_channel_404(auth_client):
+    client, _ = auth_client
+    assert client.get("/channel/no-such/manage").status_code == 404

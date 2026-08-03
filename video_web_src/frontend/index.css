@@ -1,26 +1,6 @@
-/* ── DESIGN TOKENS ──────────────────────────────────────────── */
+/* 색·간격 토큰은 tokens.css 하나에서만 정의한다. 여기엔 홈 전용 레이아웃 값만 둔다. */
 :root {
-    --header-h: 56px;
     --chips-h: 48px;
-    --nav-h: 50px;
-
-    --color-bg: #fff;
-    --color-text: #111;
-    --color-muted: #6b6b6b;
-    --color-faint: #8a8a8a;
-    --color-border: #ebebeb;
-    --color-border-strong: #ddd;
-    --color-surface: #f5f5f5;
-    --color-surface-soft: #fafafa;
-
-    --accent-color: #111;
-    --accent-text: #fff;
-    --accent-hover: #333;
-
-    --color-up: #22a06b;
-    --color-down: #e03e2d;
-
-    --card-radius: 8px;
 }
 
 /* 기본 리셋 */
@@ -33,9 +13,15 @@
 
 body {
     font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f5f5f5;
-    color: #333;
+    background-color: var(--color-surface);
+    color: var(--color-text);
     overflow-x: hidden;
+}
+
+/* 하단 고정 내비(nav.css)에 마지막 카드 줄이 가리지 않도록 여유를 둔다.
+   index.css는 내비가 없는 재생목록 페이지도 함께 쓰므로 내비가 있을 때만 적용한다. */
+body:has(#nav_under) {
+    padding-bottom: var(--nav-h);
 }
 
 .visually-hidden {
@@ -48,58 +34,34 @@ body {
     border: 0;
 }
 
-/* 상단 헤더 - 검색바 */
-header {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--header-h);
-    background-color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    z-index: 100;
-}
+/* 상단 헤더는 header.css 참조. */
 
-#search-bar {
-    width: 100%;
-    max-width: 600px;
-    height: 36px;
-    padding: 0 16px;
-    border: 1px solid #ddd;
-    border-radius: 18px;
-    font-size: 14px;
-    font-family: inherit;
-    outline: none;
-    background-color: #f9f9f9;
-}
-
-#search-bar:focus {
-    border-color: #999;
-    background-color: #fff;
-}
-
-/* 카테고리 칩 바 (헤더 바로 아래 고정, 가로 스크롤) */
-#category-chips {
+/* ── 헤더 아래 48px 줄 ──────────────────────────────────────
+   기본은 가중치 프로파일 바, 카테고리 모드에서는 카테고리 칩 줄.
+   편집 팝오버가 이 줄 밖으로 나와야 하므로 컨테이너에는 overflow를 걸지 않는다. */
+.home-bar {
     position: fixed;
     top: var(--header-h);
     left: 0;
     right: 0;
     height: var(--chips-h);
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    z-index: 99;
+}
+
+.profile-bar,
+#category-chips {
+    height: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 16px;
-    background: var(--color-bg);
-    border-bottom: 1px solid var(--color-border);
+    padding: 0 20px;
     overflow-x: auto;
     white-space: nowrap;
     scrollbar-width: none;
-    z-index: 99;
 }
+.profile-bar::-webkit-scrollbar,
 #category-chips::-webkit-scrollbar { display: none; }
 
 .chip {
@@ -116,17 +78,210 @@ header {
 }
 .chip:hover { background: var(--color-border-strong); }
 .chip.active {
-    background: var(--accent-color);
-    color: var(--accent-text);
+    background: var(--brand-ink);
+    color: #fff;
 }
+
+/* ── 가중치 프로파일 칩 ─────────────────────────────────────── */
+.profile-chip {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--brand-300);
+    background: transparent;
+    color: var(--brand-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+.profile-chip svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.profile-chip span { white-space: nowrap; }
+.profile-chip:hover { background: var(--brand-100); }
+.profile-chip[aria-pressed="true"] {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: var(--on-brand);
+}
+
+.profile-add {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--brand-300);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--brand-ink);
+    font-family: inherit;
+    cursor: pointer;
+}
+.profile-add svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+.profile-add:hover { background: var(--brand-100); border-color: var(--brand-ink); }
+
+/* ── 가중치 편집 팝오버 ─────────────────────────────────────
+   실제로 떠 있는 레이어라 그림자를 쓰는 두 예외 중 하나(공통 규칙). */
+.profile-panel {
+    position: absolute;
+    top: 100%;
+    left: 20px;
+    width: 348px;
+    z-index: 20;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.09);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.pp-head { display: flex; align-items: center; gap: 8px; }
+.pp-head-label {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-faint);
+}
+.pp-close {
+    margin-left: auto;
+    border: none;
+    background: transparent;
+    color: var(--color-faint);
+    font-size: 14px;
+    font-family: inherit;
+    padding: 2px 4px;
+    cursor: pointer;
+}
+.pp-close:hover { color: var(--color-text); }
+
+.pp-name {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 8px;
+    background: var(--color-surface-soft);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+    outline: none;
+}
+.pp-name:focus {
+    border-color: var(--brand-500);
+    background: var(--color-bg);
+    box-shadow: var(--focus-ring);
+}
+
+.pp-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--color-muted);
+}
+
+.pp-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 14px;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.pp-row {
+    display: grid;
+    grid-template-columns: 48px 1fr 24px;
+    align-items: center;
+    gap: 10px;
+    /* 세그먼트 컨트롤(weight-segments.css) 치수 — 팝오버는 촘촘하게. */
+    --seg-h: 14px;
+    --seg-gap: 3px;
+}
+.pp-row-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.pp-row-value {
+    font-size: 12px;
+    color: var(--brand-ink);
+    text-align: right;
+    font-feature-settings: 'tnum';
+}
+
+.pp-actions {
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 14px;
+}
+.pp-btn {
+    padding: 8px 14px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+.pp-btn:hover { border-color: var(--color-faint); color: var(--color-text); }
+.pp-btn--danger { color: var(--color-down); }
+.pp-btn--danger:hover { border-color: var(--color-down); color: var(--color-down); }
+.pp-btn--primary {
+    margin-left: auto;
+    border: none;
+    background: var(--brand-ink);
+    color: #fff;
+    font-weight: 700;
+    padding: 8px 18px;
+}
+.pp-btn--primary:hover { background: var(--brand-800); color: #fff; }
+
+.pp-status {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-muted);
+    min-height: 1em;
+}
+.pp-status:empty { display: none; }
 
 /* 메인 콘텐츠 (홈 모드 = 비디오 그리드) */
 main {
     margin-top: calc(var(--header-h) + var(--chips-h));
+    background: var(--color-bg);
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    padding: 1%;
+    column-gap: 20px;
+    row-gap: 30px;
+    padding: 24px 20px 28px;
 }
 
 /* 태블릿: 2열 */
@@ -146,18 +301,33 @@ main {
 .video-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 11px;
     color: inherit;
     text-decoration: none;
 }
 
 .thumbnail {
+    position: relative;
     width: 100%;
     margin: 0;
     aspect-ratio: 16 / 9;
     border-radius: var(--card-radius);
     overflow: hidden;
     background: var(--color-surface);
+}
+
+/* 재생시간 배지 (우하단) */
+.thumb-duration {
+    position: absolute;
+    right: 7px;
+    bottom: 7px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 500;
+    font-feature-settings: 'tnum';
 }
 
 .thumbnail-placeholder {
@@ -174,14 +344,14 @@ main {
 
 .card-meta {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     align-items: flex-start;
 }
 
 .card-avatar {
     flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     object-fit: cover;
 }
@@ -193,6 +363,7 @@ main {
 .card-info {
     display: flex;
     flex-direction: column;
+    gap: 3px;
     min-width: 0;
 }
 
@@ -200,7 +371,7 @@ main {
     font-size: 14px;
     font-weight: 600;
     color: var(--color-text);
-    line-height: 1.3;
+    line-height: 1.35;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -209,7 +380,7 @@ main {
 
 .card-channel,
 .card-sub {
-    font-size: 12px;
+    font-size: 12.5px;
     color: var(--color-muted);
     line-height: 1.4;
     white-space: nowrap;
@@ -217,9 +388,8 @@ main {
     text-overflow: ellipsis;
 }
 
-.card-channel {
-    margin-top: 4px;
-}
+/* 조회수·업로드 시점은 세로로 정렬되는 숫자라 고정폭 숫자를 쓴다. */
+.card-sub { font-feature-settings: 'tnum'; }
 
 .toast {
     position: fixed;
@@ -243,57 +413,4 @@ main {
     transform: translateX(-50%) translateY(0);
 }
 
-/* 하단 네비게이션 */
-#nav_under {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: var(--nav-h);
-    display: flex;
-    align-items: center;
-    z-index: 100;
-    padding: 0;
-    gap: 8px;
-}
-
-
-.nav-home,
-.category,
-.nav-hot-video,
-.nav-subscribe,
-.nav-library {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    height: 80%;
-    margin: 0;
-    border: none;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-    transition: transform 0.15s, box-shadow 0.15s;
-}
-
-.nav-home:hover,
-.category:hover,
-.nav-hot-video:hover,
-.nav-subscribe:hover,
-.nav-library:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
-}
-
-.nav-home {
-    background: #fff;
-}
-
-.category,
-.nav-hot-video,
-.nav-subscribe,
-.nav-library {
-    background: #b2f4ff;
-}
+/* 하단 네비게이션은 nav.css 참조. */

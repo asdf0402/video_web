@@ -4,22 +4,43 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>video_web - player</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <link rel="stylesheet" href="/static/header.css">
     <link rel="stylesheet" href="/static/player.css">
     <link rel="stylesheet" href="/static/auth.css">
 </head>
 <body>
     <header>
-        <input type="text" id="search-bar" placeholder="검색...">
+        <a class="brand" href="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 8 6 4-6 4V8z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>
+            <span>video_web</span>
+        </a>
+        <div class="search-wrap">
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <label for="search-bar" class="visually-hidden">검색</label>
+                <input type="search" id="search-bar" placeholder="검색...">
+            </div>
+        </div>
     </header>
 
+    <div class="player-main">
     <div class="screen">
         <video id="player-video">
             <source type="video/mp4">
         </video>
         <div id="player-status-notice" hidden></div>
-        <div class="progress-bar">
-            <div class="progress-filled"></div>
-            <div class="progress-thumb"></div>
+        <!-- 트랙과 클릭 여백을 분리한다. 예전엔 .progress-bar 하나가 padding까지 배경을
+             칠해 트랙 끝과 채움 끝이 어긋났다(음수 margin은 트랙 위치를 46px로 유지하면서
+             클릭 판정만 위아래로 넓히는 용도). -->
+        <div class="progress-wrap">
+            <div class="progress-track">
+                <div class="progress-fill"></div>
+                <div class="progress-thumb"></div>
+            </div>
         </div>
         <div class="controls-row">
             <div class="controls-left">
@@ -51,18 +72,32 @@
     </div>
 
     <div class="description">
-        <div class="video-meta">
-            <div class="channel-avatar"></div>
-            <h1 class="video-title"></h1>
-            <span class="views"></span>
-            <span class="upload-date"></span>
-            <button class="action-btn" id="like-btn" type="button" aria-pressed="false">👍 <span id="like-count"></span></button>
-            <button class="action-btn">👎</button>
-            <button class="action-btn">공유</button>
-            <button class="action-btn" id="save-btn" type="button">저장</button>
+        <h1 class="video-title"></h1>
+        <div class="channel-row">
+            <a class="channel-block" id="channel-link" href="#">
+                <span class="channel-avatar"></span>
+                <span class="channel-text">
+                    <span class="channel-name"></span>
+                    <span class="channel-subs"></span>
+                </span>
+            </a>
+            <button class="sub-btn" id="sub-btn" type="button" hidden>구독</button>
+            <div class="action-row">
+                <button class="action-btn" id="like-btn" type="button" aria-pressed="false">👍 <span id="like-count"></span></button>
+                <button class="action-btn" type="button">👎</button>
+                <button class="action-btn" type="button">공유</button>
+                <button class="action-btn" id="save-btn" type="button">저장</button>
+            </div>
         </div>
-        <p class="video-description"></p>
+        <div class="video-description">
+            <div class="desc-stats">
+                <span class="views"></span>
+                <span class="upload-date"></span>
+            </div>
+            <p class="desc-text"></p>
+        </div>
     </div>
+    </div><!-- /.player-main -->
 
     <!-- 재생목록 저장 모달: 저장 버튼 클릭 시 내 재생목록 체크 리스트 + 인라인 생성 -->
     <div class="save-modal" id="save-modal" hidden>

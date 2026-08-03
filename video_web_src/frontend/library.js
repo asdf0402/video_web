@@ -27,60 +27,111 @@ function formatRelativeTime(iso) {
     return `${Math.floor(day / 365)}년 전`;
 }
 
+function formatDuration(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
 const loginNeeded = document.getElementById('login-needed');
 const historySection = document.getElementById('history-section');
 const playlistsSection = document.getElementById('playlists-section');
 const historyList = document.getElementById('history-list');
 const playlistList = document.getElementById('playlist-list');
 
+// 섹션은 기본 한 줄만 보여준다. 담긴 항목이 한 줄을 넘을 때만 「모두 보기」를 띄운다.
+// (전체 목록 페이지가 아직 없어 이동 대신 제자리에서 펼친다.)
+const ROW_SIZE = 5;
+
+function updateSectionChrome(gridId, count, countElId) {
+    const grid = document.getElementById(gridId);
+    const btn = document.querySelector(`.see-all[data-target="${gridId}"]`);
+    document.getElementById(countElId).textContent = count > 0 ? `${count.toLocaleString()}개` : '';
+    const overflows = grid.children.length > ROW_SIZE;
+    btn.hidden = !overflows;
+    if (!overflows) grid.classList.remove('collapsed');
+    else if (!grid.classList.contains('collapsed') && btn.textContent === '모두 보기') {
+        grid.classList.add('collapsed');
+    }
+}
+
+document.querySelector('.library-main').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action="toggle-all"]');
+    if (!btn) return;
+    const grid = document.getElementById(btn.dataset.target);
+    const collapsed = grid.classList.toggle('collapsed');
+    btn.textContent = collapsed ? '모두 보기' : '접기';
+});
+
 // ── 시청 기록 ──────────────────────────────────────────────────────
-function historyRow(item) {
+// 배지 대신 이어보기 진행바를 얹고, 메타는 «본 지점 / 전체 길이 · 시점» 형식으로 쓴다.
+function historyCard(item) {
     const pct = item.duration_sec > 0
         ? Math.min(100, Math.round((item.position_sec / item.duration_sec) * 100))
         : 0;
-    const thumb = item.thumbnail_url
-        ? `<img src="${esc(item.thumbnail_url)}" alt="">`
-        : '';
-    const progress = pct > 0
-        ? `<div class="history-progress"><span style="width:${pct}%"></span></div>`
-        : '';
-    const sub = [esc(item.channel_name), esc(formatRelativeTime(item.watched_at))]
-        .filter(Boolean)
-        .join(' · ');
+    const thumb = item.thumbnail_url ? `<img src="${esc(item.thumbnail_url)}" alt="" loading="lazy">` : '';
+    const progress = pct > 0 ? `<div class="lib-progress"><span style="width:${pct}%"></span></div>` : '';
+    const meta = [
+        `${formatDuration(item.position_sec)} / ${formatDuration(item.duration_sec)}`,
+        formatRelativeTime(item.watched_at),
+    ].filter(Boolean).join(' · ');
     return `
-    <a class="history-row" href="/video/${encodeURIComponent(item.id)}">
-        <div class="history-thumb">${thumb}${progress}</div>
-        <div class="history-info">
-            <span class="history-title">${esc(item.title)}</span>
-            <span class="history-sub">${sub}</span>
-        </div>
+    <a class="lib-card" href="/video/${encodeURIComponent(item.id)}">
+        <div class="lib-thumb">${thumb}${progress}</div>
+        <span class="lib-title">${esc(item.title)}</span>
+        <span class="lib-meta">${esc(meta)}</span>
     </a>`;
 }
 
 function renderHistory(items) {
     historySection.hidden = false;
-    historyList.innerHTML = items.map(historyRow).join('');
+    historyList.innerHTML = items.map(historyCard).join('');
     document.getElementById('history-empty').hidden = items.length > 0;
+    updateSectionChrome('history-list', items.length, 'history-count');
 }
 
 // ── 내 재생목록 ────────────────────────────────────────────────────
+// PlaylistOut에 대표 썸네일이 없어 썸네일 자리는 회색 면으로 두고 개수만 얹는다.
 function playlistCard(p) {
     return `
-    <a class="pl-card" href="/playlist/${encodeURIComponent(p.id)}" data-playlist-id="${esc(p.id)}">
-        <div class="pl-name">${esc(p.name)}</div>
-        <div class="pl-meta">${p.is_public ? '공개' : '비공개'} · 영상 ${esc(p.video_count)}개</div>
-        <button class="pl-delete" type="button" data-action="delete" aria-label="재생목록 삭제">삭제</button>
+    <a class="lib-card pl-card" href="/playlist/${encodeURIComponent(p.id)}" data-playlist-id="${esc(p.id)}">
+        <div class="lib-thumb">
+            <div class="pl-count-overlay">영상 ${esc(p.video_count)}개</div>
+            <button class="pl-delete" type="button" data-action="delete" aria-label="재생목록 삭제">삭제</button>
+        </div>
+        <span class="lib-title">${esc(p.name)}</span>
+        <span class="lib-meta">${p.is_public ? '공개' : '비공개'}</span>
     </a>`;
 }
 
+const NEW_PLAYLIST_TILE = `
+    <button class="pl-new-tile" type="button" data-action="focus-create">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        <span>새 재생목록</span>
+    </button>`;
+
 function renderPlaylists(playlists) {
     playlistsSection.hidden = false;
-    playlistList.innerHTML = playlists.map(playlistCard).join('');
-    document.getElementById('playlist-empty').hidden = playlists.length > 0;
+    // 마지막 칸은 항상 «새 재생목록» 점선 타일.
+    playlistList.innerHTML = playlists.map(playlistCard).join('') + NEW_PLAYLIST_TILE;
+    updateSectionChrome('playlist-list', playlists.length, 'playlist-count');
 }
 
-// 카드 안 '삭제' 버튼(위임) — 링크 이동을 막고 확인 후 삭제.
+function countPlaylistCards() {
+    // 마지막 «새 재생목록» 타일은 개수에서 뺀다.
+    return playlistList.querySelectorAll('.pl-card').length;
+}
+
 playlistList.addEventListener('click', async (e) => {
+    // 점선 타일 → 인라인 생성 폼으로 포커스를 옮긴다(별도 모달 없이).
+    if (e.target.closest('[data-action="focus-create"]')) {
+        plNewName.focus();
+        return;
+    }
+    // 카드 안 '삭제' 버튼(위임) — 링크 이동을 막고 확인 후 삭제.
     const btn = e.target.closest('[data-action="delete"]');
     if (!btn) return;
     e.preventDefault();
@@ -96,7 +147,7 @@ playlistList.addEventListener('click', async (e) => {
         );
         if (res.ok || res.status === 204) {
             card.remove();
-            document.getElementById('playlist-empty').hidden = playlistList.children.length > 0;
+            updateSectionChrome('playlist-list', countPlaylistCards(), 'playlist-count');
         }
     } finally {
         btn.disabled = false;
@@ -119,8 +170,8 @@ plCreateBtn.addEventListener('click', async () => {
         }, { redirectOn401: true });
         if (!res.ok) return;
         const p = await res.json();
-        document.getElementById('playlist-empty').hidden = true;
         playlistList.insertAdjacentHTML('afterbegin', playlistCard(p));
+        updateSectionChrome('playlist-list', countPlaylistCards(), 'playlist-count');
         plNewName.value = '';
     } finally {
         plCreateBtn.disabled = false;

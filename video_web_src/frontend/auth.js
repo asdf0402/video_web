@@ -75,7 +75,7 @@
         const avatarLabel = overlay.querySelector('.ch-avatar-pick');
 
         if (currentUser?.avatar_url) {
-            avatarPreview.style.backgroundImage = `url(${currentUser.avatar_url})`;
+            avatarPreview.style.backgroundImage = `url("${encodeURI(currentUser.avatar_url)}")`;
         }
 
         avatarLabel.addEventListener('click', () => avatarInput.click());
@@ -85,7 +85,7 @@
         avatarInput.addEventListener('change', () => {
             const file = avatarInput.files[0];
             if (file) {
-                avatarPreview.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+                avatarPreview.style.backgroundImage = `url("${encodeURI(URL.createObjectURL(file))}")`;
                 avatarPreview.textContent = '';
             }
         });

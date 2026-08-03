@@ -74,7 +74,8 @@ function renderProfile(me) {
     if (emailSub) emailSub.textContent = me.email;
     const avatar = document.querySelector('.profile-avatar');
     if (me.avatar_url) {
-        avatar.style.backgroundImage = `url("${me.avatar_url}")`;
+        // encodeURI로 "를 %22로 만들어 url("…") 밖으로 빠져나가는 CSS 주입을 막는다.
+        avatar.style.backgroundImage = `url("${encodeURI(me.avatar_url)}")`;
         avatar.classList.add('has-image');
     } else {
         const initial = (me.name || me.username || '?').trim()[0] || '?';
@@ -298,84 +299,80 @@ async function submitEmailChange(values, errEl) {
 }
 
 // ── 추천 카테고리 가중치 ──────────────────────────────────────
-// 서버에 저장되는 0~10 가중치(localStorage 아님). 비로그인은 균등 기본값이 보이고,
-// 저장(PUT)에는 로그인이 필요하다(401이면 안내). 슬라이더는 DOM API로 생성하고
-// 카테고리명은 textContent로만 넣어 XSS를 피한다(인라인 onclick 없이 addEventListener).
+// 값은 홈의 프로파일 바와 같은 소스(WeightStore)를 읽는다 — 한쪽에서 바꾸면 다른 쪽에도
+// 반영된다. 저장 전 값은 localStorage 초안이고, 「저장」에서 PUT /me/category-weights 로
+// 커밋한다(비로그인은 401이면 안내). 카테고리명은 textContent로만 넣어 XSS를 피한다.
 const weightsPanel = document.getElementById('recommend-weights');
 const saveWeightsBtn = document.getElementById('save-weights');
 const weightsStatus = document.getElementById('weights-status');
-let weightSliders = [];
 
 function setWeightsStatus(msg) {
     if (weightsStatus) weightsStatus.textContent = msg;
 }
 
-function renderWeightSliders(categories) {
+// 위젯은 값 변경만 알려 온다. 스토어에 쓰면 subscribe가 renderWeightRows를 다시 부르는데,
+// 그때 노드를 새로 만들면 포커스가 날아가 방향키 연속 조작이 끊긴다 — 아래 «값만 갱신» 경로가
+// 그 경우를 받아낸다.
+function onWeightChange(index, next) {
+    WeightStore.setWeight(index, next);
+}
+
+function renderWeightRows() {
+    const active = WeightStore.active();
+    const names = WeightStore.categoryNames();
+    if (!active || !names.length) {
+        weightsPanel.textContent = '가중치를 불러오지 못했습니다.';
+        return;
+    }
+    // 조작 중(포커스가 안에 있을 때)에는 노드를 새로 만들지 않고 값만 갱신한다.
+    if (weightsPanel.childElementCount === names.length && weightsPanel.contains(document.activeElement)) {
+        [...weightsPanel.children].forEach((row, i) => {
+            WeightSegments.paint(row.querySelector('.wseg'), active.weights[i]);
+            row.querySelector('.weight-value').textContent = String(active.weights[i]);
+        });
+        return;
+    }
+
     weightsPanel.textContent = '';
-    weightSliders = [];
-    categories.forEach(cat => {
+    names.forEach((name, index) => {
         const row = document.createElement('div');
         row.className = 'weight-row';
 
         const label = document.createElement('span');
         label.className = 'weight-label';
-        label.textContent = cat.category_name;  // textContent라 XSS 안전
+        label.textContent = name;  // textContent라 XSS 안전
 
-        const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.min = '0';
-        slider.max = '10';
-        slider.step = '1';
-        slider.value = String(cat.weight);
-        slider.className = 'weight-slider';
-        slider.dataset.index = String(cat.category_index);
+        // 세그먼트 위젯은 홈 팝오버와 공유한다(weight-segments.js).
+        const seg = WeightSegments.build({
+            index,
+            value: active.weights[index],
+            label: name,
+            onChange: onWeightChange,
+        });
 
         const val = document.createElement('span');
         val.className = 'weight-value';
-        val.textContent = String(cat.weight);
-        slider.addEventListener('input', () => { val.textContent = slider.value; });
+        val.textContent = String(active.weights[index]);
 
-        row.append(label, slider, val);
+        row.append(label, seg, val);
         weightsPanel.appendChild(row);
-        weightSliders.push(slider);
     });
 }
 
-async function loadCategoryWeights() {
-    if (!weightsPanel) return;
-    try {
-        const res = await fetch('/me/category-weights', { headers: { 'Accept': 'application/json' } });
-        if (!res.ok) throw new Error('load failed');
-        const data = await res.json();
-        renderWeightSliders(data.categories);
-    } catch {
-        weightsPanel.textContent = '가중치를 불러오지 못했습니다.';
-    }
-}
-
 async function saveCategoryWeights() {
-    if (!weightSliders.length) return;
-    // category_index 순서로 정렬해 정규 순서 벡터를 만든다.
-    const ordered = [...weightSliders].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
-    const weights = ordered.map(s => parseInt(s.value, 10));
     // PUT은 서버가 새 가중치로 추천을 재계산해 캐시에 채울 때까지 대기하므로, 그동안 안내 문구를 띄운다.
     setWeightsStatus('영상을 사용자에 맞게 재조정하고 있어요…');
-    try {
-        const res = await fetch('/me/category-weights', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({ weights }),
-        });
-        if (res.status === 401) { setWeightsStatus('로그인이 필요합니다.'); return; }
-        if (!res.ok) throw new Error('save failed');
-        setWeightsStatus('저장되었습니다.');
-    } catch {
-        setWeightsStatus('저장에 실패했습니다.');
-    }
+    const result = await WeightStore.save();
+    if (result === 'unauthorized') { setWeightsStatus('로그인이 필요합니다.'); return; }
+    if (result === 'error') { setWeightsStatus('저장에 실패했습니다.'); return; }
+    setWeightsStatus('저장되었습니다.');
 }
 
-saveWeightsBtn?.addEventListener('click', saveCategoryWeights);
-loadCategoryWeights();
+if (weightsPanel) {
+    saveWeightsBtn?.addEventListener('click', saveCategoryWeights);
+    WeightStore.subscribe(renderWeightRows);
+    WeightStore.init().then(renderWeightRows);
+}
 
 async function submitAccountDelete(values, errEl) {
     const res = await authRetryFetch('/me', {

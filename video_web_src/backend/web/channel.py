@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, RedirectResponse
 
 from .paths import FRONTEND_DIR
 from ..model import VideoUploadForm, ChannelCreateForm, ChannelUpdateForm
@@ -58,6 +58,27 @@ def update_channel(
 ):
     # 동기(def) 라우트 → 스레드풀 실행이라 동기 MinIO 업로드가 이벤트 루프를 막지 않는다.
     return channel_service.update_channel_owned(session, channel_id, current_user, form)
+
+
+@router.get("/channel/{channel_id}/manage", include_in_schema=False)
+def get_channel_manage_page(
+    channel_id: str,
+    session: SessionDep,
+    current_user=Depends(auth.get_current_user_optional),
+):
+    """채널 관리 화면(HTML). 소유자만 접근한다 — 프런트에서 버튼을 숨기는 것만으로는
+    URL 직접 입력을 막을 수 없으므로 소유권을 서버에서 확인하고 아니면 돌려보낸다.
+
+    비로그인은 로그인 페이지로, 남의 채널이면 그 채널 페이지로 303을 준다(GET으로 따라오게).
+    """
+    verdict = channel_service.manage_access(session, channel_id, current_user)
+    if verdict == "missing":
+        raise HTTPException(status_code=404, detail="채널을 찾을 수 없습니다.")
+    if verdict == "login":
+        return RedirectResponse("/login-page", status_code=303)
+    if verdict == "forbidden":
+        return RedirectResponse(f"/channel/{channel_id}", status_code=303)
+    return FileResponse(FRONTEND_DIR / "channel-manage.html")
 
 
 @router.get("/channel/{channel_id}/playlists", response_model=PlaylistListOut)

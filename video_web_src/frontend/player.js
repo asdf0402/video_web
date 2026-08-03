@@ -12,9 +12,12 @@ const btnPlay = document.getElementById('btn-play');
 const btnMute = document.getElementById('btn-mute');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const volumeSlider = document.getElementById('volume-slider');
-const progressFilled = document.querySelector('.progress-filled');
+const progressFill = document.querySelector('.progress-fill');
 const progressThumb = document.querySelector('.progress-thumb');
-const progressBar = document.querySelector('.progress-bar');
+const progressWrap = document.querySelector('.progress-wrap');
+// 클릭 위치 → 재생 위치 환산은 «트랙» 기준이어야 한다. 예전엔 좌우 12px 패딩까지 포함한
+// 요소 폭으로 나눠서 채움 길이와 실제 탐색 지점이 어긋났다.
+const progressTrack = document.querySelector('.progress-track');
 const timeCurrent = document.getElementById('time-current');
 const timeTotal = document.getElementById('time-total');
 const commentInput = document.querySelector('.comment-input input');
@@ -33,8 +36,8 @@ function formatTime(sec) {
 function updateProgress() {
     if (!video.duration) return;
     const pct = (video.currentTime / video.duration) * 100;
-    progressFilled.style.width = pct + '%';
-    progressThumb.style.left = pct + '%';
+    progressFill.style.width = pct + '%';
+    progressThumb.style.left = pct + '%';   // 썸 위치 = 채움 비율
     timeCurrent.textContent = formatTime(video.currentTime);
 }
 
@@ -75,7 +78,7 @@ btnPlay.addEventListener('click', () => {
 });
 
 screen.addEventListener('click', (e) => {
-    if (e.target.closest('.progress-bar') || e.target.closest('.controls-row')) return;
+    if (e.target.closest('.progress-wrap') || e.target.closest('.controls-row')) return;
     video.paused ? video.play() : video.pause();
 });
 
@@ -104,12 +107,12 @@ let isScrubbing = false;
 
 function seekFromEvent(e) {
     if (!video.duration) return;
-    const rect = progressBar.getBoundingClientRect();
+    const rect = progressTrack.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     video.currentTime = ratio * video.duration;
 }
 
-progressBar.addEventListener('mousedown', (e) => {
+progressWrap.addEventListener('mousedown', (e) => {
     isScrubbing = true;
     seekFromEvent(e);
 });
@@ -213,14 +216,69 @@ function populateMeta(data) {
     document.querySelector('.upload-date').textContent = data.uploaded_at
         ? new Date(data.uploaded_at).toLocaleDateString('ko-KR')
         : '';
-    document.querySelector('.video-description').textContent = data.description || '';
+    document.querySelector('.desc-text').textContent = data.description || '';
+    document.querySelector('.channel-name').textContent = data.channel_name || '';
+    if (data.channel_id) {
+        document.getElementById('channel-link').href = `/channel/${encodeURIComponent(data.channel_id)}`;
+    }
     if (data.channel_avatar) {
         const avatar = document.querySelector('.channel-avatar');
-        avatar.style.backgroundImage = `url("${data.channel_avatar}")`;
+        // encodeURI로 "를 %22로 만들어 url("…") 밖으로 빠져나가는 CSS 주입을 막는다.
+        avatar.style.backgroundImage = `url("${encodeURI(data.channel_avatar)}")`;
         avatar.style.backgroundSize = 'cover';
         avatar.style.backgroundPosition = 'center';
     }
     setLikeState(data.like_count || 0, !!data.liked);
+    // 구독자 수·구독 여부는 재생 응답(PlaybackOut)에 없어 채널 엔드포인트에서 따로 받아온다.
+    if (data.channel_id) loadSubscribeState(data.channel_id);
+}
+
+// === 구독 ===
+const subBtn = document.getElementById('sub-btn');
+const channelSubsEl = document.querySelector('.channel-subs');
+
+function applySubState(subscribed) {
+    subBtn.textContent = subscribed ? '구독중' : '구독';
+    subBtn.classList.toggle('subscribed', subscribed);
+    subBtn.setAttribute('aria-pressed', subscribed ? 'true' : 'false');
+}
+
+function setSubscriberCount(n) {
+    channelSubsEl.textContent = `구독자 ${(n ?? 0).toLocaleString()}명`;
+}
+
+async function loadSubscribeState(channelId) {
+    try {
+        const res = await fetch(`/channel/${encodeURIComponent(channelId)}`, {
+            headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const ch = await res.json();
+        setSubscriberCount(ch.subscribe_num);
+        // 자기 채널은 구독할 수 없으므로 소유자에게는 버튼을 숨긴다.
+        if (ch.is_owner) return;
+        applySubState(!!ch.is_subscribed);
+        subBtn.hidden = false;
+        subBtn.onclick = async () => {
+            subBtn.disabled = true;
+            try {
+                const r = await fetch(`/channel/${encodeURIComponent(channelId)}/subscribe`, {
+                    method: subBtn.classList.contains('subscribed') ? 'DELETE' : 'POST',
+                });
+                if (r.status === 401) { location.href = '/login-page'; return; }
+                if (!r.ok) return;
+                const d = await r.json();
+                applySubState(!!d.subscribed);
+                setSubscriberCount(d.subscribe_num);
+            } catch (err) {
+                console.error(err);
+            } finally {
+                subBtn.disabled = false;
+            }
+        };
+    } catch {
+        /* 구독 정보를 못 받아도 재생 자체는 계속된다 */
+    }
 }
 
 // === 좋아요 ===

@@ -7,46 +7,89 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <link rel="stylesheet" href="/static/header.css">
+    <link rel="stylesheet" href="/static/nav.css">
     <link rel="stylesheet" href="/static/channel.css">
     <link rel="stylesheet" href="/static/auth.css">
 </head>
 <body class="channel-mode">
 
     <header>
-        <label for="search-bar" class="visually-hidden">검색</label>
-        <input type="search" id="search-bar" placeholder="검색...">
+        <a class="brand" href="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 8 6 4-6 4V8z"/><rect x="2" y="4" width="20" height="16" rx="3"/></svg>
+            <span>video_web</span>
+        </a>
+        <div class="search-wrap">
+            <div class="search-box">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <label for="search-bar" class="visually-hidden">검색</label>
+                <input type="search" id="search-bar" placeholder="검색...">
+            </div>
+        </div>
     </header>
 
+    <!-- 채널은 목적지가 아니라 지나가는 곳이므로 어떤 칸에도 aria-current를 두지 않는다. -->
     <nav id="nav_under">
-        <button class="category" data-route="/">카테고리</button>
-        <button class="nav-hot-video">핫한 동영상</button>
-        <button class="nav-home" data-route="/">홈</button>
-        <button class="nav-subscribe">구독</button>
-        <button class="nav-library" data-route="/library">라이브러리</button>
+        <button class="nav-item category" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            <span>카테고리</span>
+        </button>
+        <button class="nav-item nav-hot-video" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <span>핫한 동영상</span>
+        </button>
+        <button class="nav-item nav-home" type="button" data-route="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>홈</span>
+        </button>
+        <button class="nav-item nav-subscribe" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>구독</span>
+        </button>
+        <button class="nav-item nav-library" type="button" data-route="/library">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            <span>라이브러리</span>
+        </button>
     </nav>
 
+    <!-- 배너 높이는 뷰포트 폭과 무관한 고정 레이아웃이다(예전엔 100vw 기반이라 넓은 화면에서
+         내용은 그대로인데 그릇만 커졌다). 커버 이미지는 넣지 않는다. -->
     <div id="channel-banner" class="a-banner">
-        <div class="a-banner-inner">
-            <div class="a-row">
-                <div class="a-avatar" id="channel-avatar" aria-hidden="true"></div>
-                <div class="a-meta">
-                    <div class="a-name" id="channel-name"></div>
-                    <div class="a-stat">
-                        <span id="channel-subs"></span>
-                        <span aria-hidden="true">·</span>
-                        <span id="channel-count"></span>
-                    </div>
-                    <p class="a-desc" id="channel-desc"></p>
-                </div>
-                <button class="a-sub-btn" id="subBtn" type="button" aria-pressed="false">구독</button>
+        <div class="a-avatar" id="channel-avatar" aria-hidden="true"></div>
+        <div class="a-meta">
+            <h1 class="a-name" id="channel-name"></h1>
+            <div class="a-stat">
+                <span id="channel-subs"></span>
+                <span aria-hidden="true">·</span>
+                <span id="channel-count"></span>
             </div>
-            <div class="a-tabs" role="tablist" aria-label="채널 탭">
-                <button class="a-tab active" type="button" role="tab" aria-selected="true" aria-controls="tab-videos" id="tabbtn-videos" data-tab="videos">동영상</button>
-                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-playlist" id="tabbtn-playlist" data-tab="playlist" tabindex="-1">재생목록</button>
-                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-board" id="tabbtn-board" data-tab="board" tabindex="-1">게시판</button>
-                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-about" id="tabbtn-about" data-tab="about" tabindex="-1">소개</button>
-                <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-manage" id="tabbtn-manage" data-tab="manage" tabindex="-1">채널 관리</button>
-            </div>
+            <p class="a-desc" id="channel-desc"></p>
+        </div>
+        <div class="a-actions">
+            <button class="a-sub-btn" id="subBtn" type="button" aria-pressed="false">구독</button>
+            <button class="a-bell" type="button" disabled title="알림 기능은 준비 중입니다" aria-label="알림 설정">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </button>
+            <a class="a-manage-btn" id="manage-link" href="#" hidden>채널 관리</a>
+        </div>
+    </div>
+
+    <!-- 탭은 배너 밖 형제 요소라 스크롤해도 상단에 붙어 있는다(예전엔 배너 안 absolute라 사라졌다). -->
+    <div class="a-tabs" role="tablist" aria-label="채널 탭">
+        <button class="a-tab active" type="button" role="tab" aria-selected="true" aria-controls="tab-videos" id="tabbtn-videos" data-tab="videos">동영상</button>
+        <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-playlist" id="tabbtn-playlist" data-tab="playlist" tabindex="-1">재생목록</button>
+        <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-board" id="tabbtn-board" data-tab="board" tabindex="-1">게시판</button>
+        <button class="a-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-about" id="tabbtn-about" data-tab="about" tabindex="-1">소개</button>
+        <div class="a-tab-tools">
+            <button class="a-tool" type="button" disabled title="정렬 기능은 준비 중입니다">
+                최신순
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button class="a-tool" type="button" disabled title="채널 내 검색은 준비 중입니다">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                채널 내 검색
+            </button>
         </div>
     </div>
 
@@ -83,101 +126,10 @@
                 </div>
             </div>
         </div>
-        <div class="tab-panel" id="tab-manage" role="tabpanel" aria-labelledby="tabbtn-manage"></div>
     </div>
 
     <main id="video-grid" role="tabpanel" aria-labelledby="tabbtn-videos"></main>
     <div id="scroll-end"></div>
-
-    <div id="upload-modal" class="upload-modal" hidden>
-        <div class="upload-card" role="dialog" aria-modal="true" aria-labelledby="upload-title">
-            <div class="upload-head">
-                <h2 id="upload-title">동영상 업로드</h2>
-                <button class="upload-close" type="button" data-action="close-upload" aria-label="닫기">&times;</button>
-            </div>
-
-            <div class="upload-body">
-                <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="동영상 파일 선택">
-                    <input type="file" id="video-file" accept="video/*" hidden>
-                    <div class="drop-inner">
-                        <div class="drop-icon" aria-hidden="true">&#8593;</div>
-                        <p class="drop-text">동영상을 끌어다 놓거나 클릭하여 선택</p>
-                        <p class="drop-hint">MP4, WebM, MOV 등</p>
-                    </div>
-                </div>
-                <div id="file-info" class="file-info" hidden></div>
-
-                <div class="form-field">
-                    <label class="field-label" for="up-title">제목 *</label>
-                    <input class="field-input" type="text" id="up-title" maxlength="100" placeholder="제목을 입력하세요">
-                </div>
-
-                <div class="form-field">
-                    <label class="field-label" for="up-desc">설명</label>
-                    <textarea class="field-input field-textarea" id="up-desc" rows="4" placeholder="동영상 설명 (선택)"></textarea>
-                </div>
-
-                <div class="form-field">
-                    <label class="field-label" for="thumb-file">썸네일</label>
-                    <input class="field-file" type="file" id="thumb-file" accept="image/*">
-                    <img id="thumb-preview" class="thumb-preview" alt="썸네일 미리보기" hidden>
-                </div>
-
-                <div class="form-field">
-                    <label class="field-label" for="up-visibility">공개 범위</label>
-                    <select class="field-input" id="up-visibility">
-                        <option value="public">공개</option>
-                        <option value="unlisted">일부공개</option>
-                        <option value="private">비공개</option>
-                    </select>
-                </div>
-
-                <div id="upload-progress" class="upload-progress" hidden>
-                    <div class="upload-progress-track"><span id="upload-progress-fill"></span></div>
-                    <span id="upload-progress-pct">0%</span>
-                </div>
-
-                <div id="upload-error" class="error-msg" hidden></div>
-
-                <button id="upload-submit" class="submit-btn" type="button">업로드</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 영상 정보 수정 모달 (업로드 모달과 같은 스타일 재사용) -->
-    <div id="edit-modal" class="upload-modal" hidden>
-        <div class="upload-card" role="dialog" aria-modal="true" aria-labelledby="edit-title">
-            <div class="upload-head">
-                <h2 id="edit-title">동영상 정보 수정</h2>
-                <button class="upload-close" type="button" data-action="close-edit" aria-label="닫기">&times;</button>
-            </div>
-
-            <div class="upload-body">
-                <div class="form-field">
-                    <label class="field-label" for="edit-video-title">제목 *</label>
-                    <input class="field-input" type="text" id="edit-video-title" maxlength="100">
-                </div>
-
-                <div class="form-field">
-                    <label class="field-label" for="edit-video-desc">설명</label>
-                    <textarea class="field-input field-textarea" id="edit-video-desc" rows="4"></textarea>
-                </div>
-
-                <div class="form-field">
-                    <label class="field-label" for="edit-video-visibility">공개 범위</label>
-                    <select class="field-input" id="edit-video-visibility">
-                        <option value="public">공개</option>
-                        <option value="unlisted">일부공개</option>
-                        <option value="private">비공개</option>
-                    </select>
-                </div>
-
-                <div id="edit-error" class="error-msg" hidden></div>
-
-                <button id="edit-submit" class="submit-btn" type="button">저장</button>
-            </div>
-        </div>
-    </div>
 
     <script src="/static/authfetch.js"></script>
     <script src="/static/auth.js"></script>

@@ -8,59 +8,42 @@
    이 규칙이 없으면 .save-modal(display: flex)이 hidden인데도 페이지 로드 직후 떠 버린다. */
 [hidden] { display: none !important; }
 
+/* 상단 헤더는 header.css 참조. */
+
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f5f5f5;
-    color: #333;
-    padding-top: 64px;
+    font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--color-surface);
+    color: var(--color-text);
     min-height: 100vh;
     display: grid;
-    grid-template-areas:
-        "screen comment"
-        "description comment";
     grid-template-columns: 3fr 1fr;
-    grid-template-rows: calc((100vh - 80px) * 3 / 4) calc((100vh - 80px) / 4) auto;
-    gap: 8px;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-bottom: 8px;
+    align-items: start;
+    gap: 16px;
+    padding: calc(var(--header-h) + 16px) 16px 16px;
 }
 
-header {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 56px;
-    background-color: #fff;
+/* 화면 + 영상 정보는 한 덩어리로 왼쪽 열을 차지한다. */
+.player-main {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    z-index: 100;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
 }
 
-#search-bar {
-    width: 100%;
-    max-width: 600px;
-    height: 36px;
-    padding: 0 16px;
-    border: 1px solid #ddd;
-    border-radius: 18px;
-    font-size: 14px;
-    outline: none;
-    background-color: #f9f9f9;
-}
-
-#search-bar:focus {
-    border-color: #999;
-    background-color: #fff;
+/* 좁은 화면에서는 댓글을 아래로 내린다(index.css와 같은 1024px 분기). */
+@media (max-width: 1024px) {
+    body {
+        grid-template-columns: 1fr;
+    }
+    .comment {
+        position: static;
+        max-height: none;
+    }
 }
 
 /* === Screen === */
 .screen {
-    grid-area: screen;
+    aspect-ratio: 16 / 9;
     background-color: #000;
     border-radius: 12px;
     overflow: hidden;
@@ -70,9 +53,9 @@ header {
     justify-content: center;
 }
 
-.screen:hover .progress-bar,
+.screen:hover .progress-wrap,
 .screen:hover .controls-row,
-.screen.paused .progress-bar,
+.screen.paused .progress-wrap,
 .screen.paused .controls-row {
     opacity: 1;
 }
@@ -91,36 +74,43 @@ header {
     bottom: 0;
     left: 0;
     right: 0;
+    height: 46px;
     padding: 0 12px 10px;
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
     opacity: 0;
     transition: opacity 0.2s;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
 }
 
-.progress-bar {
+/* 컨테이너가 위치와 클릭 여백을 잡고, 트랙은 그 안의 4px 자식이다.
+   padding + 같은 크기의 음수 margin이라 트랙은 정확히 bottom 46px에 남고
+   클릭·드래그 판정만 위아래 5px씩 넓어진다(4px 트랙은 집기 너무 얇다). */
+.progress-wrap {
     position: absolute;
-    bottom: 44px;
-    left: 0;
-    right: 0;
-    padding: 4px 12px;
+    left: 12px;
+    right: 12px;
+    bottom: 46px;
+    padding: 5px 0;
+    margin-bottom: -5px;
     opacity: 0;
     transition: opacity 0.2s;
     cursor: pointer;
-    height: 12px;
-    display: flex;
-    align-items: center;
-    background-color: rgba(255, 255, 255, 0.3);
-    border-radius: 2px;
 }
 
-.progress-filled {
+.progress-track {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.progress-fill {
     height: 100%;
     width: 0%;
-    background-color: #ff4444;
     border-radius: 2px;
+    background: var(--play-red);
     pointer-events: none;
 }
 
@@ -132,13 +122,13 @@ header {
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background-color: #ff4444;
+    background: var(--play-red);
     opacity: 0;
     transition: opacity 0.15s;
     pointer-events: none;
 }
 
-.progress-bar:hover .progress-thumb {
+.progress-wrap:hover .progress-thumb {
     opacity: 1;
 }
 
@@ -203,8 +193,9 @@ header {
 .time-display {
     color: #fff;
     font-size: 13px;
+    margin-left: 6px;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
 }
 
 /* === Quality selector === */
@@ -250,128 +241,160 @@ header {
 
 .quality-menu li.active {
     font-weight: 700;
-    color: #ff4444;
+    color: var(--play-red);
 }
 
 /* === Description === */
 .description {
-    grid-area: description;
-    background-color: #fff;
+    background-color: var(--color-bg);
     border-radius: 12px;
-    padding: 16px;
-    overflow-y: auto;
+    padding: 18px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
 }
 
 .video-title {
-    font-size: 18px;
+    margin: 0;
+    font-size: 19px;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.35;
 }
 
-.video-meta {
+.channel-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: #666;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.channel-block {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: inherit;
+    text-decoration: none;
+    min-width: 0;
 }
 
 .channel-avatar {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background-color: #ddd;
-    flex-shrink: 0;
+    background-color: var(--color-border);
+    flex: 0 0 auto;
+}
+
+.channel-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.channel-name {
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.channel-subs {
+    font-size: 12px;
+    color: var(--color-muted);
+    font-feature-settings: 'tnum';
+}
+
+/* 구독은 아웃라인 — 한 화면에서 브랜드 «면»이 칠해지는 곳은 좋아요 활성 하나뿐이다. */
+.sub-btn {
+    flex: 0 0 auto;
+    padding: 8px 16px;
+    border: 1px solid var(--brand-ink);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--brand-ink);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.12s;
+}
+.sub-btn:hover { background: var(--brand-100); }
+.sub-btn.subscribed {
+    border-color: var(--color-border-strong);
+    color: var(--color-muted);
+}
+.sub-btn.subscribed:hover { background: var(--color-surface); }
+
+.action-row {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
 }
 
 .action-btn {
-    background-color: #f1f1f1;
+    background-color: var(--color-surface);
     border: none;
     padding: 8px 14px;
     border-radius: 999px;
     font-size: 13px;
     font-weight: 600;
+    font-family: inherit;
     cursor: pointer;
-    color: #333;
+    color: var(--color-text);
+    font-feature-settings: 'tnum';
 }
 
 .action-btn:hover {
-    background-color: #e5e5e5;
+    background-color: var(--color-border);
 }
 
 .action-btn.liked {
-    background-color: #def1ff;
-    color: #065fd4;
+    background-color: var(--brand-100);
+    color: var(--brand-ink);
 }
 
 .action-btn.liked:hover {
-    background-color: #cce6ff;
+    background-color: var(--brand-200);
 }
 
 .video-description {
-    font-size: 14px;
-    line-height: 1.5;
-    color: #444;
-    background-color: #f9f9f9;
-    padding: 12px;
+    background-color: var(--color-surface-soft);
+    padding: 14px;
     border-radius: 8px;
 }
 
-/* === Extra Video === */
-.extra-video {
-    grid-area: extra-video;
-    background-color: #000;
-    border-radius: 12px;
+.desc-stats {
     display: flex;
-    gap: 12px;
-    padding: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-}
-
-.extra-video::-webkit-scrollbar {
-    display: none;
-}
-
-.extra-card {
-    flex-shrink: 0;
-    width: 200px;
-    scroll-snap-align: start;
-    cursor: pointer;
-}
-
-.extra-thumb {
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    background-color: #ddd;
-    border-radius: 8px;
-}
-
-.extra-title {
-    margin-top: 6px;
+    gap: 8px;
     font-size: 13px;
     font-weight: 600;
-    color: #eee;
-    line-height: 1.3;
+    color: var(--color-text);
+    font-feature-settings: 'tnum';
 }
 
+.desc-text {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--color-muted);
+    white-space: pre-line;
+}
+.desc-text:empty { display: none; }
+
 /* === Comment === */
+/* 오른쪽 열은 화면에 붙어 따로 스크롤한다(왼쪽 본문이 길어져도 댓글이 따라 늘어나지 않도록). */
 .comment {
-    grid-area: comment;
-    background-color: #fff;
+    position: sticky;
+    top: calc(var(--header-h) + 16px);
+    max-height: calc(100vh - var(--header-h) - 32px);
+    background-color: var(--color-bg);
     border-radius: 12px;
-    padding: 16px;
+    padding: 18px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 16px;
     scrollbar-width: thin;
-    scrollbar-color: #ddd transparent;
+    scrollbar-color: var(--color-border-strong) transparent;
 }
 
 .comment::-webkit-scrollbar {
@@ -383,7 +406,7 @@ header {
 }
 
 .comment::-webkit-scrollbar-thumb {
-    background-color: #ddd;
+    background-color: var(--color-border-strong);
     border-radius: 2px;
 }
 
@@ -402,14 +425,14 @@ header {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background-color: #ddd;
+    background-color: var(--color-border-strong);
     flex-shrink: 0;
 }
 
 .comment-input input {
     flex: 1;
     border: none;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid var(--color-border-strong);
     padding: 6px 0;
     font-size: 13px;
     outline: none;
@@ -417,7 +440,7 @@ header {
 }
 
 .comment-input input:focus {
-    border-bottom-color: #333;
+    border-bottom-color: var(--brand-ink);
 }
 
 .comment-list {
@@ -439,7 +462,7 @@ header {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background-color: #ddd;
+    background-color: var(--color-border-strong);
     grid-column: 1;
     grid-row: 1 / 3;
     align-self: start;
@@ -457,7 +480,7 @@ header {
     grid-column: 3;
     grid-row: 1;
     font-size: 12px;
-    color: #888;
+    color: var(--color-faint);
     align-self: baseline;
 }
 
@@ -466,7 +489,7 @@ header {
     grid-row: 2;
     font-size: 14px;
     line-height: 1.4;
-    color: #333;
+    color: var(--color-text);
     word-break: break-word;
 }
 
@@ -485,7 +508,7 @@ header {
 .save-card {
     width: 100%;
     max-width: 360px;
-    background: #fff;
+    background: var(--color-bg);
     border-radius: 12px;
     padding: 20px;
     display: flex;
@@ -506,7 +529,7 @@ header {
     background: none;
     font-size: 16px;
     cursor: pointer;
-    color: #666;
+    color: var(--color-muted);
 }
 
 .save-list {
@@ -530,24 +553,24 @@ header {
     font-size: 14px;
 }
 
-.save-list li label:hover { background: #f5f5f5; }
+.save-list li label:hover { background: var(--color-surface); }
 
 .save-list .save-count {
     margin-left: auto;
     font-size: 12px;
-    color: #888;
+    color: var(--color-faint);
 }
 
 .save-list .save-empty {
     padding: 8px 6px;
     font-size: 13px;
-    color: #888;
+    color: var(--color-faint);
 }
 
 .save-create {
     display: flex;
     gap: 8px;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--color-border);
     padding-top: 14px;
 }
 
@@ -555,27 +578,28 @@ header {
     flex: 1;
     height: 36px;
     padding: 0 12px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--color-border-strong);
     border-radius: 8px;
     font-size: 14px;
     font-family: inherit;
     outline: none;
 }
 
-.save-create input:focus { border-color: #999; }
+.save-create input:focus { border-color: var(--brand-500); box-shadow: var(--focus-ring); }
 
 .save-create button {
     border: none;
     border-radius: 8px;
     padding: 0 16px;
-    background: #111;
+    background: var(--brand-ink);
     color: #fff;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
 }
 
-.save-create button:disabled { background: #ccc; cursor: not-allowed; }
+.save-create button:hover { background: var(--brand-800); }
+.save-create button:disabled { background: var(--color-border-strong); cursor: not-allowed; }
 
 /* ── 처리 중/실패 상태 안내 오버레이 ─────────────────────── */
 #player-status-notice {
