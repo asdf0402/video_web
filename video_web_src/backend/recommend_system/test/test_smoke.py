@@ -1,9 +1,9 @@
-"""ml 파이프라인 스모크 테스트 — torch 설치된 학습 환경에서 수동 실행.
+"""추천 파이프라인 스모크 테스트 — torch 설치된 학습 환경에서 수동 실행.
 
 웹 테스트 스위트(testpaths=tests)에는 포함되지 않는다(torch 의존). 합성 데이터로
 모델 출력 shape, 빈도 추정기, 산출물 저장/서빙 로드 왕복(seed 유무 모두)을 점검한다.
 
-실행: `python -m ml.test_smoke` (리포지토리 루트, torch 필요)
+실행: `python -m video_web_src.backend.recommend_system.test.test_smoke` (리포지토리 루트, torch 필요)
 """
 
 import json
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import torch
 
-from video_web_src.backend.recommender import config, features
-from video_web_src.backend.recommender.freq import StreamingFrequencyEstimator
-from video_web_src.backend.recommender.models import RankingDNN, TwoTower
-from video_web_src.backend.recommender.serving import TorchRecommender
+from ..core import config, features
+from ..training.freq import StreamingFrequencyEstimator
+from ..core.models import RankingDNN, TwoTower
+from ..inference.serving import TorchRecommender
 
 NUM_VIDEOS = 4   # 0=pad, 1..3 실제
 NUM_CHANNELS = 3  # 0=pad, 1..2 실제
@@ -125,4 +125,4 @@ if __name__ == "__main__":
     test_ranking_shape()
     test_freq_estimator()
     test_export_load_roundtrip()
-    print("ml smoke tests passed")
+    print("recommend_system smoke tests passed")

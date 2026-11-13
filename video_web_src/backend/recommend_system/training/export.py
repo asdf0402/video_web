@@ -8,17 +8,16 @@ meta.json.category_order 가 서빙 측 config.DEFAULT_CATEGORIES 와 다르면 
 거부하고 최신순으로 폴백한다 — 가중치 인덱스 어긋남을 막는 핵심 안전장치.
 
 실행(리포지토리 루트에서):
-    python -m ml.export
+    python -m video_web_src.backend.recommend_system.training.export
 """
 
 import json
-import os
 from datetime import datetime, timezone
-from pathlib import Path
 
-from video_web_src.backend.recommender import config
+from ..core import config
+from ..core.artifacts import artifact_dir
 
-ARTIFACT_DIR = Path(os.getenv("RECOMMENDER_ARTIFACT_DIR", str(Path(__file__).resolve().parent / "artifacts")))
+ARTIFACT_DIR = artifact_dir()
 
 REQUIRED_FILES = [
     "two_tower.pt", "ranking_model.pt", "item_embeddings.pt", "item_ids.json",

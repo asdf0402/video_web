@@ -1,9 +1,9 @@
 """공개 데이터셋 벤치마크 — 단일 진입점(로드 → 학습 → 평가).
 
-  python -m ml.benchmarks.benchmark --model two_tower --dataset kuairand
-  python -m ml.benchmarks.benchmark --model ranking   --dataset kuairand
+  python -m video_web_src.backend.recommend_system.test.benchmark --model two_tower --dataset kuairand
+  python -m video_web_src.backend.recommend_system.test.benchmark --model ranking   --dataset kuairand
 
-앱이 실제 서빙하는 모델(recommender/models.py의 TwoTower·RankingDNN)을 공개 데이터셋에서
+앱이 실제 서빙하는 모델(recommend_system/core/models.py의 TwoTower·RankingDNN)을 공개 데이터셋에서
 오프라인 평가한다. 데이터셋 차이는 data.py의 로더가 표준 포맷으로 흡수하므로, 여기서는
 데이터셋과 무관하게 vocab/피처를 만들고 학습·평가한다. 산출물 저장 없이 인메모리로 끝낸다
 (벤치마크 목적 = 메트릭 측정이지 배포가 아님).
@@ -22,9 +22,9 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from video_web_src.backend.recommender import config, features
-from video_web_src.backend.recommender.freq import StreamingFrequencyEstimator
-from video_web_src.backend.recommender.models import RankingDNN, TwoTower
+from ..core import config, features
+from ..training.freq import StreamingFrequencyEstimator
+from ..core.models import RankingDNN, TwoTower
 
 from . import data as D
 

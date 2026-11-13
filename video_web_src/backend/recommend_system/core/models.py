@@ -1,4 +1,4 @@
-"""추천 모델 정의(torch) — 학습(ml/)과 서빙이 공유하는 단일 nn.Module 정의.
+"""추천 모델 정의(torch) — 학습(training/)과 서빙이 공유하는 단일 nn.Module 정의.
 
 서빙은 여기 정의한 구조로 nn.Module을 만든 뒤 state_dict만 부어넣는다
 (`load_state_dict`). 학습 스크립트도 같은 클래스를 import해 학습하므로, 저장된

@@ -40,18 +40,21 @@ Thumbs.db
 .claude/
 
 # 추천 모델 학습 산출물(state_dict/임베딩) — 서비스에 배포 시 별도 전달
+video_web_src/backend/recommend_system/artifacts/
+# 이전 경로에 남아 있는 번들·원본 데이터도 제외
 ml/artifacts/
+ml/benchmarks/*/raw/
 
 # 공개 추천 데이터셋(KuaiRec/KuaiRand 등): raw 실데이터는 전부 제외,
 # 폴더만 .gitkeep으로 유지
-ml/benchmarks/kuairand/raw/*
-!ml/benchmarks/kuairand/raw/.gitkeep
-ml/benchmarks/kuairec/raw/*
-!ml/benchmarks/kuairec/raw/.gitkeep
-ml/benchmarks/mind/raw/*
-!ml/benchmarks/mind/raw/.gitkeep
-ml/benchmarks/mts_kion/raw/*
-!ml/benchmarks/mts_kion/raw/.gitkeep
+video_web_src/backend/recommend_system/test/kuairand/raw/*
+!video_web_src/backend/recommend_system/test/kuairand/raw/.gitkeep
+video_web_src/backend/recommend_system/test/kuairec/raw/*
+!video_web_src/backend/recommend_system/test/kuairec/raw/.gitkeep
+video_web_src/backend/recommend_system/test/mind/raw/*
+!video_web_src/backend/recommend_system/test/mind/raw/.gitkeep
+video_web_src/backend/recommend_system/test/mts_kion/raw/*
+!video_web_src/backend/recommend_system/test/mts_kion/raw/.gitkeep
 
 # Obsidian 메모장
 Obsidian/

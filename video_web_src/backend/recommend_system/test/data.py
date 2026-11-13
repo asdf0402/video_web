@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from video_web_src.backend.recommender import config, features
+from ..core import config, features
 
 from .eda import _read_csv  # C 파서 → python 엔진 폴백 재사용
 
@@ -251,7 +251,7 @@ def like_category_histograms(videos: pd.DataFrame, likes: pd.DataFrame,
 def user_base_vector(like_category_counts: list[int]) -> list[float]:
     """좋아요 카테고리 히스토그램(정규화) ⊕ log1p(총 좋아요 수). 길이 = len(counts)+1.
 
-    recommender.features.user_base_feature_vector와 같은 계약이지만, 그쪽은 zero 케이스를
+    recommend_system.core.features.user_base_feature_vector와 같은 계약이지만, 그쪽은 zero 케이스를
     config.ACTIVE_CATEGORY_COUNT(15)로 고정하므로 네이티브 카테고리 수(43)를 못 쓴다.
     벤치마크는 입력 길이를 그대로 따르는 이 로컬 버전을 쓴다(프로덕션 피처는 불변).
     """

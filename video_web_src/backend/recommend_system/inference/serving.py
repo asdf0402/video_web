@@ -18,17 +18,15 @@ meta.json 의 category_order 가 현재 config.DEFAULT_CATEGORIES 와 다르면(
 import json
 import logging
 import math
-import os
 import threading
 from pathlib import Path
 
-from . import config
+from ..core import config
+from ..core.artifacts import artifact_dir
 
 log = logging.getLogger(__name__)
 
-# 기본 산출물 경로: <repo>/ml/artifacts. env로 덮어쓴다.
-_DEFAULT_ARTIFACT_DIR = Path(__file__).resolve().parents[3] / "ml" / "artifacts"
-ARTIFACT_DIR = os.getenv("RECOMMENDER_ARTIFACT_DIR", str(_DEFAULT_ARTIFACT_DIR))
+ARTIFACT_DIR = artifact_dir()
 
 # exp(logit) 오버플로 방지용 상한(기대 시청시간 점수는 정렬에만 쓰이므로 상한으로 충분).
 _MAX_SCORE_LOGIT = 30.0
@@ -60,7 +58,7 @@ class TorchRecommender:
         return True
 
     @classmethod
-    def load(cls, artifact_dir: str) -> "TorchRecommender":
+    def load(cls, artifact_dir: str | Path) -> "TorchRecommender":
         d = Path(artifact_dir)
         meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
 
@@ -72,7 +70,7 @@ class TorchRecommender:
 
         import torch  # 지연 import — 웹 런타임/테스트가 torch 없이도 동작하도록
 
-        from .models import RankingDNN, TwoTower
+        from ..core.models import RankingDNN, TwoTower
 
         num_videos = meta["num_videos"]
         num_channels = meta["num_channels"]
@@ -150,7 +148,7 @@ class TorchRecommender:
     def _build_query_embedding(self, seed, watch_history, user_base, weights):
         import torch
 
-        from . import features
+        from ..core import features
 
         hist_idx, hist_mask = features.pad_history(self._history_idx(watch_history))
 
@@ -181,7 +179,7 @@ class TorchRecommender:
     def _score_candidates(self, cands, watch_history, user_base, weights):
         import torch
 
-        from . import features
+        from ..core import features
 
         n = len(cands)
         hist_idx, hist_mask = features.pad_history(self._history_idx(watch_history))

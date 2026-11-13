@@ -60,11 +60,13 @@ video_web_src/
       database_init/  PostgreSQL 엔진 / Mongo 클라이언트 / MinIO 클라이언트
       tables/         SQLModel 테이블
       docs/           MongoDB 문서 스키마
-    recommender/      추천 모델 정의·피처·서빙 (ml/과 공유하는 순수 코어)
+    recommend_system/ 추천 시스템
+      core/           학습·추론 공통 모델·피처·설정·산출물 경로
+      training/       데이터 추출·학습·export (별도 실행)
+      inference/      산출물 로딩·검색·랭킹 추론
+      test/           공개 데이터셋 벤치마크·EDA·ML 스모크 테스트
     model/            요청/응답 Pydantic 모델
   frontend/           HTML/CSS/JS — /static/ 으로 서빙
-ml/                   추천 모델 오프라인 학습
-  benchmarks/         공개 데이터셋 평가
 tests/                pytest
 docs/                 API 명세 / 할 일 목록
 ```
@@ -89,7 +91,7 @@ weighted logistic regression으로 시청시간을 가중해, 서빙 점수 exp(
 학습과 서빙이 동일한 `nn.Module` 정의를 공유하므로 구조 드리프트가 발생하지 않습니다.
 카테고리 순서가 어긋나면 로드를 거부하고 폴백합니다.
 
-자세한 내용과 학습 방법은 [`ml/README.md`](ml/README.md)에 있습니다.
+자세한 내용과 학습 방법은 [`video_web_src/backend/recommend_system/README.md`](video_web_src/backend/recommend_system/README.md)에 있습니다.
 
 ## 테스트
 
@@ -104,6 +106,6 @@ python -m pytest
 |---|---|
 | [`docs/API.md`](docs/API.md) | 엔드포인트 명세 |
 | [`docs/ToDoList.md`](docs/ToDoList.md) | 남은 작업과 우선순위 |
-| [`ml/README.md`](ml/README.md) | 추천 모델 학습 파이프라인 |
-| [`ml/benchmarks/README.md`](ml/benchmarks/README.md) | 공개 데이터셋(KuaiRand 등) 오프라인 평가 |
+| [`video_web_src/backend/recommend_system/README.md`](video_web_src/backend/recommend_system/README.md) | 추천 모델 학습 파이프라인 |
+| [`video_web_src/backend/recommend_system/test/README.md`](video_web_src/backend/recommend_system/test/README.md) | 공개 데이터셋(KuaiRand 등) 오프라인 평가 |
 | [`CLAUDE.md`](CLAUDE.md) | 코드 작업용 상세 가이드 |

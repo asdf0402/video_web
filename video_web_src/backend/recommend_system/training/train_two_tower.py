@@ -10,25 +10,24 @@ query/item 타워가 공유한다.
 
 저장물: two_tower.pt(TwoTower state_dict), item_embeddings.pt + item_ids.json(전 아이템 임베딩),
 video_vocab.json, channel_vocab.json. 실행(리포지토리 루트에서):
-    python -m ml.train_two_tower
+    python -m video_web_src.backend.recommend_system.training.train_two_tower
 """
 
 import json
 import math
-import os
 import random
-from pathlib import Path
 
 import torch
 import torch.nn as nn
 
-from video_web_src.backend.recommender import config, features
-from video_web_src.backend.recommender.freq import StreamingFrequencyEstimator
-from video_web_src.backend.recommender.models import TwoTower
+from ..core import config, features
+from .freq import StreamingFrequencyEstimator
+from ..core.models import TwoTower
+from ..core.artifacts import artifact_dir
 
-from ml import data_extraction as extract
+from . import data_extraction as extract
 
-ARTIFACT_DIR = Path(os.getenv("RECOMMENDER_ARTIFACT_DIR", str(Path(__file__).resolve().parent / "artifacts")))
+ARTIFACT_DIR = artifact_dir()
 
 # next-item 쌍에서 seed를 zero로 떨어뜨리는 비율(홈 피드 zero-seed 경로 학습).
 SEED_DROPOUT = 0.5

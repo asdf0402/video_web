@@ -13,7 +13,7 @@ from video_web_src.backend.data.tables.category import Category
 from video_web_src.backend.data.tables.channel import Channel
 from video_web_src.backend.data.tables.user import User
 from video_web_src.backend.data.tables.video import Video
-from video_web_src.backend.recommender import config
+from video_web_src.backend.recommend_system.core import config
 from video_web_src.backend.services import recommend as recommend_service
 from video_web_src.backend.services import video as video_service
 
@@ -78,7 +78,7 @@ def test_load_temperature_invalid_falls_back(monkeypatch):
 
 def test_get_recommender_returns_same_singleton():
     # 이중 검사 잠금 싱글턴 — 연속 호출이 같은 객체를 돌려줘야 한다.
-    from video_web_src.backend.recommender import serving
+    from video_web_src.backend.recommend_system.inference import serving
 
     assert serving.get_recommender() is serving.get_recommender()
 

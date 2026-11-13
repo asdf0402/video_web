@@ -9,24 +9,23 @@ video/channel/category 임베딩은 검색과 분리된 **자체** 테이블이�
 two-tower와 공유한다(data_extraction.build_vocabs가 결정적).
 
 저장물: ranking_model.pt. 실행(리포지토리 루트에서):
-    python -m ml.train_ranking
+    python -m video_web_src.backend.recommend_system.training.train_ranking
 """
 
 import math
-import os
 import random
-from pathlib import Path
 
 import torch
 import torch.nn as nn
 
-from video_web_src.backend.recommender import config, features
-from video_web_src.backend.recommender.models import RankingDNN
+from ..core import config, features
+from ..core.models import RankingDNN
+from ..core.artifacts import artifact_dir
 
-from ml import data_extraction as extract
-from ml.train_two_tower import build_item_index, _user_sequences, _uniform_weights
+from . import data_extraction as extract
+from .train_two_tower import build_item_index, _user_sequences, _uniform_weights
 
-ARTIFACT_DIR = Path(os.getenv("RECOMMENDER_ARTIFACT_DIR", str(Path(__file__).resolve().parent / "artifacts")))
+ARTIFACT_DIR = artifact_dir()
 
 # positive 1개당 샘플링하는 비시청 negative 수.
 NEG_PER_POS = 4

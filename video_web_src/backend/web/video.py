@@ -13,7 +13,7 @@ from ..model import (
     PlaybackOut,
     VideoUpdateOut,
 )
-from ..recommender import config as rec_config
+from ..recommend_system.core import config as rec_config
 from ..services import auth
 from ..services import video as video_service
 from ..data.database_init import SessionDep

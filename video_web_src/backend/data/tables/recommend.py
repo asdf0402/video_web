@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
-from ...recommender.config import ACTIVE_CATEGORY_COUNT, WEIGHT_DEFAULT
+from ...recommend_system.core.config import ACTIVE_CATEGORY_COUNT, WEIGHT_DEFAULT
 
 
 def _default_weights() -> list[int]:
