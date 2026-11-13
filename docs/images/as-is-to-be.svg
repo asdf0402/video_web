@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="570" viewBox="0 0 1200 570" role="img" aria-labelledby="title desc">
+  <title id="title">AS-IS → TO-BE</title>
+  <desc id="desc">하나의 사용자 벡터에서 한 계정 안의 여러 사용자 벡터로, 조정하기 어려운 추천 가중치에서 사용자가 직접 조절하는 가중치로 바뀌는 목표를 비교합니다.</desc>
+  <rect width="1200" height="570" fill="#fff"/>
+  <g font-family="Noto Sans CJK KR, Noto Sans KR, sans-serif" text-anchor="middle">
+    <text x="274" y="86" font-size="30" font-weight="700" fill="#647078">AS-IS</text>
+    <text x="926" y="86" font-size="30" font-weight="700" fill="#006d78">TO-BE</text>
+    <rect x="48" y="134" width="452" height="158" rx="12" fill="#f7f8f9" stroke="#dce1e4" stroke-width="1.5"/>
+    <text x="274" y="205" font-size="25" font-weight="700" fill="#263238">하나의 사용자 벡터</text>
+    <text x="274" y="240" font-size="17" fill="#748087">한 계정에 하나로 묶이는 취향</text>
+    <rect x="700" y="134" width="452" height="158" rx="12" fill="#effbfd" stroke="#a9e1e8" stroke-width="1.5"/>
+    <text x="926" y="205" font-size="25" font-weight="700" fill="#004e56">한 계정 안의 여러 사용자 벡터</text>
+    <text x="926" y="240" font-size="17" fill="#527b82">기본 · 음악 · 게임 · 예능</text>
+    <path d="M548 322h104m-17-17 17 17-17 17" fill="none" stroke="#87969e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="48" y="352" width="452" height="158" rx="12" fill="#f7f8f9" stroke="#dce1e4" stroke-width="1.5"/>
+    <text x="274" y="423" font-size="25" font-weight="700" fill="#263238">조정하기 어려운 추천 가중치</text>
+    <text x="274" y="458" font-size="17" fill="#748087">플랫폼이 정하는 추천 기준</text>
+    <rect x="700" y="352" width="452" height="158" rx="12" fill="#effbfd" stroke="#a9e1e8" stroke-width="1.5"/>
+    <text x="926" y="423" font-size="25" font-weight="700" fill="#004e56">추천 가중치 직접 조절</text>
+    <text x="926" y="458" font-size="17" fill="#527b82">카테고리별 추천 비중 설정</text>
+  </g>
+</svg>
