@@ -19,7 +19,6 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "video_web_src/frontend"
-OUTPUT = ROOT / "docs/images/home.png"
 WEIGHTS_OUTPUT = ROOT / "docs/images/category-weights.png"
 CONFIG = ROOT / "video_web_src/backend/recommender/config.py"
 # Read the canonical list without importing backend dependencies.
@@ -154,16 +153,14 @@ def main():
         page.locator('.thumbnail img').evaluate_all("imgs => Promise.all(imgs.map(i => i.decode()))")
         page.evaluate("document.fonts.ready")
         assert not errors, errors
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(OUTPUT))
         page.get_by_role("button", name="기본", exact=True).click()
         assert page.locator('#profile-panel').is_visible()
         assert page.locator('#pp-name').input_value() == "기본"
         assert page.get_by_role("slider").count() == len(CATEGORIES)
         assert not errors, errors
+        WEIGHTS_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(WEIGHTS_OUTPUT))
         browser.close()
-    print(f"Saved {OUTPUT}: 12 mock videos, 4 profiles (기본/음악/게임/예능), editor closed; no page errors")
     print(f"Saved {WEIGHTS_OUTPUT}: 기본 profile editor with {len(CATEGORIES)} category weights; no page errors")
 
 
