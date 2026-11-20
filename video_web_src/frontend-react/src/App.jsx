@@ -1,8 +1,8 @@
 import { Route, Routes } from 'react-router'
-import ChannelPage from './pages/ChannelPage.jsx'
-import HomePage from './pages/HomePage.jsx'
-import PlayerPage from './pages/PlayerPage.jsx'
-import SettingsPage from './pages/SettingsPage.jsx'
+import ChannelPage from './pages/ChannelPage/ChannelPage.jsx'
+import HomePage from './pages/HomePage/HomePage.jsx'
+import PlayerPage from './pages/PlayerPage/PlayerPage.jsx'
+import SettingsPage from './pages/SettingsPage/SettingsPage.jsx'
 
 function App() {
   return (
