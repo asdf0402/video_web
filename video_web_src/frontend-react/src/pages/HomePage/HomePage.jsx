@@ -1,7 +1,13 @@
+import Header from '../../shared_components/Header.jsx'
+import styles from './HomePage.module.css'
+
 export default function HomePage() {
   return (
-    <main>
-      <h1>Video Web</h1>
-    </main>
+    <>
+      <Header />
+      <main className={styles.content}>
+        <h1>Video Web</h1>
+      </main>
+    </>
   )
 }
