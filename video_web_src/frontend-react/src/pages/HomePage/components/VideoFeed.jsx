@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import VideoCard from '../../../shared_components/VideoCard.jsx'
-import styles from './VideoFeed.module.css'
+import styles from '../style/VideoFeed.module.css'
 
 export default function VideoFeed({ feed, onMore }) {
   const end = useRef(null)

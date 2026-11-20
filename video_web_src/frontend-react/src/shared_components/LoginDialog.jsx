@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import styles from './LoginDialog.module.css'
+import styles from './style/LoginDialog.module.css'
 
 export default function LoginDialog({ onClose, onSuccess }) {
   const dialogRef = useRef(null)

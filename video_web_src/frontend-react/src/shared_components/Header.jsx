@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getSessionUsername } from '../authSession.js'
 import LoginDialog from './LoginDialog.jsx'
-import styles from './Header.module.css'
+import styles from './style/Header.module.css'
 
 export default function Header({ onSessionChange }) {
   const [username, setUsername] = useState(undefined)

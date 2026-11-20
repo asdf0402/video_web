@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import styles from './VideoCard.module.css'
+import styles from './style/VideoCard.module.css'
 
 function formatViews(value) {
   const views = Number(value) || 0

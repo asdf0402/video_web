@@ -1,4 +1,4 @@
-import styles from './Nav.module.css'
+import styles from '../style/Nav.module.css'
 
 const tabs = [
   {

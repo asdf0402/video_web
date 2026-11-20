@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getSessionUsername } from '../../../authSession.js'
 import LibraryPage from './LibraryPage.jsx'
 import VideoFeed from './VideoFeed.jsx'
-import styles from '../HomePage.module.css'
+import styles from '../style/HomePage.module.css'
 
 const emptyFeed = { videos: [], nextPage: 1, hasMore: true, status: 'idle' }
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Header from '../../shared_components/Header.jsx'
 import HomeContent from './components/HomeContent.jsx'
 import Nav from './components/Nav.jsx'
-import styles from './HomePage.module.css'
+import styles from './style/HomePage.module.css'
 
 export default function HomePage() {
   const [username, setUsername] = useState(undefined)
