@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '^/(login|me|refresh)$': 'http://127.0.0.1:8000',
+      '^/(login|me|refresh|categories|videos(/subscriptions)?)(\\?|$)': 'http://127.0.0.1:8000',
     },
   },
 })

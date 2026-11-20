@@ -1,0 +1,50 @@
+.nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 100;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--nav-h);
+  padding: 0 clamp(8px, 3vw, 20px);
+  border-top: 1px solid #ebebeb;
+  background: #fff;
+}
+
+.nav button {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #6b6b6b;
+  font: 500 11px 'Noto Sans KR', sans-serif;
+}
+
+.nav button:enabled {
+  cursor: pointer;
+}
+
+.nav button:disabled {
+  opacity: .55;
+}
+
+.nav button[aria-pressed='true'] {
+  background: #b2f4ff;
+  color: #003137;
+  font-weight: 700;
+}
+
+.nav svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

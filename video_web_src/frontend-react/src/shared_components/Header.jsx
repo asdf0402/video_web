@@ -1,24 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getSessionUsername } from '../authSession.js'
 import LoginDialog from './LoginDialog.jsx'
 import styles from './Header.module.css'
 
-export default function Header() {
+export default function Header({ onSessionChange }) {
   const [username, setUsername] = useState(undefined)
   const [loginOpen, setLoginOpen] = useState(false)
+  const updateSession = useCallback((account) => {
+    setUsername(account)
+    onSessionChange?.(account)
+  }, [onSessionChange])
 
   useEffect(() => {
     let active = true
 
     getSessionUsername().catch(() => null).then((account) => {
-      if (active) setUsername(account)
+      if (active) updateSession(account)
     })
 
     return () => {
       active = false
     }
-  }, [])
+  }, [updateSession])
 
   return (
     <header className={styles.header}>
@@ -53,7 +57,7 @@ export default function Header() {
       )}
 
       {loginOpen && (
-        <LoginDialog onClose={() => setLoginOpen(false)} onSuccess={setUsername} />
+        <LoginDialog onClose={() => setLoginOpen(false)} onSuccess={updateSession} />
       )}
     </header>
   )
