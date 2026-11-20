@@ -1,7 +1,25 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { getSessionUsername } from '../authSession.js'
+import LoginDialog from './LoginDialog.jsx'
 import styles from './Header.module.css'
 
 export default function Header() {
+  const [username, setUsername] = useState(undefined)
+  const [loginOpen, setLoginOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    getSessionUsername().catch(() => null).then((account) => {
+      if (active) setUsername(account)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <header className={styles.header}>
       <Link className={styles.brand} to="/">
@@ -20,9 +38,23 @@ export default function Header() {
         <input type="search" aria-label="검색" placeholder="검색..." />
       </div>
 
-      <button className={styles.login} type="button" disabled>
-        로그인
-      </button>
+      {username ? (
+        <span className={styles.account} role="status" title={username}>{username}</span>
+      ) : (
+        <button
+          className={styles.login}
+          type="button"
+          aria-haspopup="dialog"
+          disabled={username === undefined}
+          onClick={() => setLoginOpen(true)}
+        >
+          로그인
+        </button>
+      )}
+
+      {loginOpen && (
+        <LoginDialog onClose={() => setLoginOpen(false)} onSuccess={setUsername} />
+      )}
     </header>
   )
 }
