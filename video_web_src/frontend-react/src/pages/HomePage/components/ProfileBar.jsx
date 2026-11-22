@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useToast } from '../../../contexts/toast.js'
 import WeightSegments from '../../../shared_components/WeightSegments.jsx'
 import {
   getActiveProfile,
@@ -24,7 +25,7 @@ export default function ProfileBar({ username, onSaved }) {
   const [panelOpen, setPanelOpen] = useState(false)
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
-  const [toast, setToast] = useState('')
+  const showToast = useToast()
   const rootRef = useRef(null)
   const panelId = useId()
   const nameId = useId()
@@ -50,12 +51,6 @@ export default function ProfileBar({ username, onSaved }) {
       document.removeEventListener('keydown', handleKey)
     }
   }, [panelOpen])
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(''), 3000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   function openPanel() {
     setStatus('')
@@ -87,7 +82,7 @@ export default function ProfileBar({ username, onSaved }) {
     } else {
       setPanelOpen(false)
       setStatus('')
-      setToast('추천 설정을 저장했습니다.')
+      showToast('추천 설정을 저장했습니다.')
       onSaved()
     }
   }
@@ -189,7 +184,6 @@ export default function ProfileBar({ username, onSaved }) {
         </section>
       )}
 
-      {toast && <div className={styles.toast} role="status">{toast}</div>}
     </div>
   )
 }

@@ -1,56 +1,32 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { getSession, logout } from '../authSession.js'
+import { useSession } from '../contexts/session.js'
 import AccountMenu from './AccountMenu.jsx'
 import ChannelCreateDialog from './ChannelCreateDialog.jsx'
-import LoginDialog from './LoginDialog.jsx'
 import styles from './style/Header.module.css'
 
-// onSessionChange에는 아이디(비로그인 null)만 넘긴다 — 페이지는 로그인 여부만 알면 된다.
-export default function Header({ onSessionChange }) {
+// 세션 상태와 로그인 모달은 SessionProvider가 들고 있고, 헤더는 그것을 보여주고 조작만 한다.
+export default function Header() {
   const navigate = useNavigate()
-  // undefined = 확인 중, null = 비로그인, object = /me 응답(MeOut)
-  const [account, setAccount] = useState(undefined)
-  const [dialog, setDialog] = useState(null)
-
-  const applySession = useCallback((next) => {
-    setAccount(next)
-    onSessionChange?.(next?.username ?? null)
-  }, [onSessionChange])
-
-  const reloadSession = useCallback(async () => {
-    applySession(await getSession().catch(() => null))
-  }, [applySession])
-
-  useEffect(() => {
-    let active = true
-
-    getSession().catch(() => null).then((next) => {
-      if (active) applySession(next)
-    })
-
-    return () => {
-      active = false
-    }
-  }, [applySession])
+  const { account, signOut, updateAccount, openLogin } = useSession()
+  const [channelDialogOpen, setChannelDialogOpen] = useState(false)
 
   async function handleAction(action) {
     if (action === 'channel') {
       if (account.channel_id) navigate(`/channel/${encodeURIComponent(account.channel_id)}`)
-      else setDialog('channel')
+      else setChannelDialogOpen(true)
     } else if (action === 'settings') {
       navigate('/setting')
     } else if (action === 'switch' || action === 'logout') {
-      await logout()
-      applySession(null)
-      if (action === 'switch') setDialog('login')
+      await signOut()
+      if (action === 'switch') openLogin()
     }
   }
 
   function handleChannelCreated(channel) {
-    setDialog(null)
+    setChannelDialogOpen(false)
     // 헤더 메뉴가 「내 채널」로 바뀌도록 세션도 갱신해 둔다.
-    setAccount((current) => current && { ...current, channel_id: channel.id })
+    updateAccount({ channel_id: channel.id })
     navigate(`/channel/${encodeURIComponent(channel.id)}`)
   }
 
@@ -80,19 +56,16 @@ export default function Header({ onSessionChange }) {
           type="button"
           aria-haspopup="dialog"
           disabled={account === undefined}
-          onClick={() => setDialog('login')}
+          onClick={openLogin}
         >
           로그인
         </button>
       )}
 
-      {dialog === 'login' && (
-        <LoginDialog onClose={() => setDialog(null)} onSuccess={reloadSession} />
-      )}
-      {dialog === 'channel' && account && (
+      {channelDialogOpen && account && (
         <ChannelCreateDialog
           account={account}
-          onClose={() => setDialog(null)}
+          onClose={() => setChannelDialogOpen(false)}
           onCreated={handleChannelCreated}
         />
       )}
