@@ -2,7 +2,7 @@
 from fastapi.testclient import TestClient
 
 from video_web_src.backend.data.category import seed_categories
-from video_web_src.backend.recommender.config import DEFAULT_CATEGORIES
+from video_web_src.backend.recommend_system.core.config import DEFAULT_CATEGORIES
 
 from .test_videos import _seed_video, patch_external  # noqa: F401  (fixture 재사용)
 

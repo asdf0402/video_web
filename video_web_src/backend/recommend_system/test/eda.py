@@ -1,9 +1,9 @@
 """공개 데이터셋 EDA — 데이터셋 개요 + raw 표 파일의 info/컬럼 설명/head/describe 출력.
 
-  python -m ml.benchmarks.eda --dataset kuairand
+  python -m video_web_src.backend.recommend_system.test.eda --dataset kuairand
 
 데이터셋마다 컬럼이 완전히 다르므로 --dataset 값으로 분기해 데이터셋별 함수를 호출한다.
-각 함수는 데이터셋 개요를 먼저 소개한 뒤, raw 폴더(ml/benchmarks/<dataset>/raw) 밑
+각 함수는 데이터셋 개요를 먼저 소개한 뒤, raw 폴더(recommend_system/test/<dataset>/raw) 밑
 각 표 파일의 info() / 컬럼 설명 / head() / describe()를 차례로 출력한다.
 지금은 KuaiRand만 구현, 나머지는 스텁.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from video_web_src.backend.recommender import config
+from ..core import config
 
 # 표가 컬럼이 많으면(예: statistic 52개) 가로 출력은 터미널 폭을 넘겨 줄이 접히고 뒤엉킨다.
 # → head를 전치(.T)해 컬럼을 세로로 세워 보여준다(아래 _peek). 행/컬럼 생략은 막아 둔다.
@@ -201,7 +201,7 @@ def _print_kuairand_pipeline() -> None:
 
     head/info만으로는 "이 컬럼들이 결국 어떻게 모델에 들어가는지"가 안 보이므로,
     data.py(로더)와 benchmark.py(학습)가 따르는 매핑을 한곳에 풀어 적는다. 임베딩 차원은
-    recommender.config 상수에서 직접 가져온다(하드코딩 금지). 단, 카테고리 종수에 묶인
+    recommend_system.core.config 상수에서 직접 가져온다(하드코딩 금지). 단, 카테고리 종수에 묶인
     차원(user_base/weights/타워 입력)은 벤치마크가 데이터셋 네이티브 태그 vocab에서 런타임에
     도출하므로(KuaiRand ≈ 43종), 여기서는 config의 15-슬롯 고정값이 아니라 'K(=태그종수+1)'로 적는다.
     """
@@ -224,7 +224,7 @@ def _print_kuairand_pipeline() -> None:
     print("    play_cnt               → view_count   (없으면 로그 등장 횟수로 집계)")
     print("    like_cnt               → like_count   (없으면 로그 is_like 합으로 집계)")
 
-    print("\n[2] 표준 컬럼 → 모델 입력 벡터  (recommender/features.py · models.py)")
+    print("\n[2] 표준 컬럼 → 모델 입력 벡터  (recommend_system/core/features.py · models.py)")
     print(bar)
     print("  ID는 nn.Embedding이 담당(학습 vocab, 0=pad/unknown):")
     print(f"    video_id  → video_emb   ({config.VIDEO_EMB_DIM}d)")

@@ -12,8 +12,8 @@ from sqlmodel import Session
 
 from ..data import category as category_data
 from ..data import recommend as recommend_data
-from ..recommender import config as rec_config
-from ..recommender import features
+from ..recommend_system.core import config as rec_config
+from ..recommend_system.core import features
 
 log = logging.getLogger(__name__)
 

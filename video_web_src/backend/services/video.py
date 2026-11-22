@@ -19,8 +19,8 @@ from ..data import (
     watch_history as watch_history_data,
 )
 from ..data.exceptions import VideoDeletionError
-from ..recommender import config as rec_config
-from ..recommender.serving import get_recommender
+from ..recommend_system.core import config as rec_config
+from ..recommend_system.inference.serving import get_recommender
 from . import recommend as recommend_service
 
 log = logging.getLogger(__name__)

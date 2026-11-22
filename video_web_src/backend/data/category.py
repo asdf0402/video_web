@@ -1,10 +1,10 @@
 from sqlmodel import Session, col, select
 
-from ..recommender.config import DEFAULT_CATEGORIES, DEFAULT_CATEGORY
+from ..recommend_system.core.config import DEFAULT_CATEGORIES, DEFAULT_CATEGORY
 from .tables.category import Category
 
-# DEFAULT_CATEGORIES(=가중치 벡터의 정규 순서)는 recommender.config가 단일 소스다.
-# 학습(ml/)·서빙·시드가 같은 순서를 공유하도록 여기서는 import만 한다.
+# DEFAULT_CATEGORIES(=가중치 벡터의 정규 순서)는 recommend_system.core.config가 단일 소스다.
+# 학습(training/)·서빙·시드가 같은 순서를 공유하도록 여기서는 import만 한다.
 
 
 def seed_categories(session: Session) -> int:

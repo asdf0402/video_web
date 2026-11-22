@@ -1,10 +1,10 @@
 """학습 데이터 추출 — PostgreSQL(영상/카테고리/좋아요/프로필) + MongoDB(시청기록).
 
 웹 앱과 동일한 .env(POSTGRESQL_URL / MONGO_URL)를 읽는다. 반환은 pandas DataFrame.
-서빙과 동일한 피처 정의를 쓰기 위해 카테고리는 video_web_src.backend.recommender.config의
+서빙과 동일한 피처 정의를 쓰기 위해 카테고리는 video_web_src.backend.recommend_system.core.config의
 DEFAULT_CATEGORIES 순서로 인덱싱한다(단일 소스).
 
-실행은 리포지토리 루트에서: `python -m ml.data_extraction` (직접 실행은 미지원, import용).
+실행은 리포지토리 루트에서: `python -m video_web_src.backend.recommend_system.training.data_extraction` (직접 실행은 미지원, import용).
 """
 
 import os
@@ -14,7 +14,7 @@ import psycopg2
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
-from video_web_src.backend.recommender import config
+from ..core import config
 
 load_dotenv()
 
