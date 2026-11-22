@@ -93,3 +93,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.action {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-left: auto;
+}

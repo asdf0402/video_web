@@ -7,7 +7,7 @@ import styles from '../style/HomePage.module.css'
 
 const emptyFeed = { videos: [], nextPage: 1, hasMore: true, status: 'idle' }
 
-export default function HomeContent({ username, activeTab, categoryId, onCategoryChange }) {
+export default function HomeContent({ username, activeTab, suspended = false, categoryId, onCategoryChange }) {
   const [seed] = useState(() => (globalThis.crypto?.randomUUID?.() ?? String(Math.random())).slice(0, 16))
   const [feeds, setFeeds] = useState({})
   const entries = useRef({})
@@ -123,7 +123,9 @@ export default function HomeContent({ username, activeTab, categoryId, onCategor
     if (feedKey) loadPage(feedKey)
   }, [feedKey, loadPage])
 
-  if (activeTab === 'library') return <LibraryPage />
+  // 재생목록 상세를 보는 동안(suspended) 라이브러리는 내려 두었다가, 돌아오면 새로 불러온다
+  // (상세에서 영상을 빼거나 재생목록을 지웠을 수 있으므로).
+  if (activeTab === 'library') return suspended ? null : <LibraryPage />
 
   return (
     <main>

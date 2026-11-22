@@ -2,7 +2,8 @@ import { Link } from 'react-router'
 import { formatDuration, formatRelativeTime, formatViews } from '../utils/format.js'
 import styles from './style/VideoCard.module.css'
 
-export default function VideoCard({ video, openInNewTab = false }) {
+// action: 카드 메타 줄 오른쪽에 얹는 버튼(재생목록 상세의 「제거」 등). 카드 전체 링크보다 위에 놓인다.
+export default function VideoCard({ video, openInNewTab = false, action = null }) {
   const uploaded = formatRelativeTime(video.uploaded_at)
   const details = [formatViews(video.views), uploaded].filter(Boolean).join(' · ')
 
@@ -48,6 +49,7 @@ export default function VideoCard({ video, openInNewTab = false }) {
           {video.channel_name && <span className={styles.details}>{video.channel_name}</span>}
           <span className={styles.details}>{details}</span>
         </div>
+        {action && <div className={styles.action}>{action}</div>}
       </div>
     </article>
   )
