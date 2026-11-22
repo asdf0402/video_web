@@ -1,0 +1,45 @@
+/* 홈 피드 그리드와 같은 배치 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 30px 20px;
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.empty,
+.status {
+  margin: 0;
+  padding: 24px 0;
+  color: #6b6b6b;
+  font-size: 14px;
+  text-align: center;
+}
+
+.status p {
+  margin: 0 0 8px;
+}
+
+.status button {
+  padding: 6px 14px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.end {
+  height: 1px;
+}

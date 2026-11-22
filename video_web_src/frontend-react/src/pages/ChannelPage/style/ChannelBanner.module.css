@@ -1,0 +1,168 @@
+/* 높이는 내용이 정한다(뷰포트 폭에 비례해 커지지 않음). 커버 이미지는 넣지 않는다. */
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 24px 24px 22px;
+  border-bottom: 1px solid #ebebeb;
+  background: #fff;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #dffcff;
+  color: #006d78;
+  font-size: 26px;
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  color: #6b6b6b;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 설명은 배너에 2줄까지만 — 전문은 소개 탭에 있다. */
+.description {
+  display: -webkit-box;
+  max-width: 620px;
+  margin: 8px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #6b6b6b;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 구독은 아웃라인 — 채널 화면에서 브랜드 면은 칠하지 않는다. */
+.subscribe {
+  padding: 8px 18px;
+  border: 1px solid #006d78;
+  border-radius: 999px;
+  background: transparent;
+  color: #006d78;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.subscribe:hover {
+  background: #dffcff;
+}
+
+.subscribe[aria-pressed='true'] {
+  border-color: #ddd;
+  color: #6b6b6b;
+}
+
+.subscribe[aria-pressed='true']:hover {
+  background: #f5f5f5;
+}
+
+.subscribe:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.bell {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ddd;
+  border-radius: 50%;
+  background: transparent;
+  color: #6b6b6b;
+}
+
+.bell svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bell:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.manage {
+  padding: 8px 16px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  color: #111;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.manage:hover {
+  background: #f5f5f5;
+}
+
+/* 좁은 화면에서는 버튼 줄을 아래로 내린다. */
+@media (max-width: 600px) {
+  .banner {
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 18px 16px;
+  }
+
+  .avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 22px;
+  }
+
+  .meta {
+    flex-basis: calc(100% - 70px);
+  }
+
+  .name {
+    font-size: 19px;
+  }
+
+  .actions {
+    width: 100%;
+  }
+}

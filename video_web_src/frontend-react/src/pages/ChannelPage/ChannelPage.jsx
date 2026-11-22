@@ -1,7 +1,9 @@
+import { useParams } from 'react-router'
+import ChannelContent from './components/ChannelContent.jsx'
+
+// 주소(/channel/:channelId)에서 채널 id를 꺼내 화면 본체에 넘긴다.
+// channelId를 key로 써서 다른 채널로 이동하면 화면 상태가 통째로 새로 시작되게 한다.
 export default function ChannelPage() {
-  return (
-    <main>
-      <h1>채널</h1>
-    </main>
-  )
+  const { channelId } = useParams()
+  return <ChannelContent key={channelId} channelId={channelId} />
 }
