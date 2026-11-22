@@ -12,8 +12,37 @@
   background: rgb(0 0 0 / 42%);
 }
 
-.dialog h2 {
-  margin: 0 0 20px;
+.title {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f5f5f5;
+}
+
+.tabs button {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tabs button[aria-selected='true'] {
+  background: #fff;
+  color: #111;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
 }
 
 .form,
@@ -34,9 +63,26 @@
   font: inherit;
 }
 
-.error {
+.error,
+.notice {
   margin: 0;
+}
+
+.error {
   color: #b42318;
+}
+
+.notice {
+  color: #006d78;
+}
+
+.actions button {
+  cursor: pointer;
+}
+
+.actions button:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .actions {

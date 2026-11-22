@@ -97,12 +97,3 @@
   color: #111;
   cursor: pointer;
 }
-
-.account {
-  justify-self: end;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}

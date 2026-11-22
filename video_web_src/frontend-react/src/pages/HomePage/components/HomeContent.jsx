@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSessionUsername } from '../../../authSession.js'
+import { authFetch } from '../../../authSession.js'
 import LibraryPage from './LibraryPage.jsx'
 import VideoFeed from './VideoFeed.jsx'
 import styles from '../style/HomePage.module.css'
@@ -57,10 +57,7 @@ export default function HomeContent({ username, activeTab, categoryId, onCategor
       // StrictMode가 첫 effect를 다시 실행할 때 취소된 요청을 보내지 않는다.
       await Promise.resolve()
       if (signal.aborted) return
-      let response = await fetch(url, { signal })
-      if (subscriptions && response.status === 401 && await getSessionUsername()) {
-        response = await fetch(url, { signal })
-      }
+      const response = await (subscriptions ? authFetch : fetch)(url, { signal })
       if (!response.ok) throw new Error('Feed request failed')
       const data = await response.json()
       if (signal.aborted) return
