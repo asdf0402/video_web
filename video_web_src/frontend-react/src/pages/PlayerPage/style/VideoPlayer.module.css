@@ -1,0 +1,241 @@
+.screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.screen:fullscreen {
+  border-radius: 0;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+/* 처리 중/실패 안내 */
+.notice {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* ── 컨트롤: 마우스를 올렸거나 멈춰 있을 때만 보인다 ── */
+.progress,
+.controls {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.screen:hover .progress,
+.screen:hover .controls,
+.screen:focus-within .progress,
+.screen:focus-within .controls,
+.screen[data-paused] .progress,
+.screen[data-paused] .controls {
+  opacity: 1;
+}
+
+.controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 12px 10px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 75%));
+}
+
+/* 컨테이너가 위치와 클릭 여백을 잡고, 트랙은 그 안의 4px 자식이다.
+   padding과 같은 크기의 음수 margin으로 트랙 위치는 그대로 두고 클릭 판정만 위아래로 넓힌다. */
+.progress {
+  position: absolute;
+  right: 12px;
+  bottom: 46px;
+  left: 12px;
+  z-index: 1;
+  margin-bottom: -5px;
+  padding: 5px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.progress:focus-visible {
+  outline: 2px solid #00b3c2;
+  outline-offset: 2px;
+}
+
+.track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 30%);
+}
+
+.fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #f44;
+  pointer-events: none;
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f44;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+.progress:hover .thumb,
+.progress:focus-visible .thumb {
+  opacity: 1;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.button svg {
+  width: 100%;
+  height: 100%;
+}
+
+.volume {
+  width: 70px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 40%);
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+.volume::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+
+.volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.time {
+  margin-left: 6px;
+  color: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qualityWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.qualityButton {
+  width: auto;
+  min-width: 40px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.qualityMenu {
+  position: absolute;
+  right: 0;
+  bottom: 40px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 96px;
+  padding: 4px 0;
+  border-radius: 8px;
+  background: rgb(28 28 28 / 95%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
+
+.qualityMenu button {
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qualityMenu button:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.qualityMenu button[aria-checked='true'] {
+  color: #f44;
+  font-weight: 700;
+}
+
+/* 좁은 화면에서는 음량 막대를 숨겨 시간 표시 자리를 남긴다(기기 음량 버튼을 쓴다). */
+@media (max-width: 480px) {
+  .volume {
+    display: none;
+  }
+}

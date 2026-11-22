@@ -1,0 +1,144 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: #111;
+  font: 14px 'Noto Sans KR', sans-serif;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.close {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: #6b6b6b;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.message {
+  margin: 0;
+  padding: 8px 6px;
+  color: #8a8a8a;
+  font-size: 13px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.list label:hover {
+  background: #f5f5f5;
+}
+
+.list input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #006d78;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #8a8a8a;
+  font-size: 11px;
+}
+
+.count {
+  flex: none;
+  margin-left: auto;
+  color: #8a8a8a;
+  font-size: 12px;
+}
+
+.create {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #ebebeb;
+}
+
+.create input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font: inherit;
+  outline: none;
+}
+
+.create input:focus {
+  border-color: #00b3c2;
+  box-shadow: 0 0 0 3px rgb(0 179 194 / 16%);
+}
+
+.create button {
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #006d78;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.create button:hover {
+  background: #004e56;
+}
+
+.create button:disabled {
+  background: #ddd;
+  cursor: not-allowed;
+}
