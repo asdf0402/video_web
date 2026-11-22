@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { authFetch } from '../../../authSession.js'
 import LibraryPage from './LibraryPage.jsx'
+import ProfileBar from './ProfileBar.jsx'
 import VideoFeed from './VideoFeed.jsx'
 import styles from '../style/HomePage.module.css'
 
@@ -109,6 +110,15 @@ export default function HomeContent({ username, activeTab, categoryId, onCategor
     return () => controller.abort()
   }, [shouldLoadCategories, categories, categoryAttempt])
 
+  // 추천 가중치를 저장하면 서버가 개인화 순서를 다시 계산하므로 해당 피드를 1페이지부터 다시 받는다.
+  const resetFeed = useCallback((key) => {
+    requests.current.get(key)?.abort()
+    requests.current.delete(key)
+    entries.current = { ...entries.current, [key]: emptyFeed }
+    setFeeds(entries.current)
+    loadPage(key, true)
+  }, [loadPage])
+
   const loadMore = useCallback(() => {
     if (feedKey) loadPage(feedKey)
   }, [feedKey, loadPage])
@@ -117,6 +127,9 @@ export default function HomeContent({ username, activeTab, categoryId, onCategor
 
   return (
     <main>
+      {activeTab === 'home' && accountChecked && (
+        <ProfileBar username={username} onSaved={() => resetFeed('home')} />
+      )}
       {categoryMode && (
         <div className={styles.categories} aria-label="카테고리" role="group">
           <button type="button" aria-pressed={categoryId === null} onClick={() => onCategoryChange(null)}>

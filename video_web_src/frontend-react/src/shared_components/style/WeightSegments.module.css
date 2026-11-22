@@ -1,0 +1,22 @@
+.segments {
+  display: flex;
+  gap: var(--seg-gap, 3px);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.segments:focus-visible {
+  outline: 2px solid #00b3c2;
+  outline-offset: 3px;
+}
+
+.cell {
+  flex: 1;
+  height: var(--seg-h, 14px);
+  border-radius: 2px;
+  background: #ebebeb;
+}
+
+.cell[data-filled] {
+  background: #006d78;
+}

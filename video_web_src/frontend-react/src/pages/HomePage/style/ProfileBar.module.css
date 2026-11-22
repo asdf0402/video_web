@@ -1,0 +1,265 @@
+.root {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.bar {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.bar::-webkit-scrollbar {
+  display: none;
+}
+
+.chip,
+.add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8ce9f4;
+  background: transparent;
+  color: #006d78;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip svg,
+.add svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.chip {
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chip:hover,
+.add:hover {
+  background: #dffcff;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: #b2f4ff;
+  background: #b2f4ff;
+  color: #003137;
+}
+
+.add {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-style: dashed;
+  border-radius: 50%;
+}
+
+.add svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 실제로 떠 있는 레이어라 그림자를 쓴다. */
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(348px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 9%);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panelLabel {
+  color: #8a8a8a;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.close {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #8a8a8a;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: #111;
+}
+
+.name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #111;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+
+.name:focus {
+  border-color: #00b3c2;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(0 179 194 / 16%);
+}
+
+.description {
+  margin: 0;
+  color: #6b6b6b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 40vh;
+  padding-top: 14px;
+  overflow-y: auto;
+  border-top: 1px solid #ebebeb;
+}
+
+.row {
+  /* 세그먼트 컨트롤 치수 — 팝오버는 촘촘하게. */
+  --seg-h: 14px;
+  --seg-gap: 3px;
+
+  display: grid;
+  grid-template-columns: 48px 1fr 24px;
+  align-items: center;
+  gap: 10px;
+}
+
+.rowLabel {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowValue {
+  color: #006d78;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #ebebeb;
+}
+
+.button {
+  padding: 8px 14px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: #8a8a8a;
+  color: #111;
+}
+
+.danger {
+  color: #e03e2d;
+}
+
+.danger:hover {
+  border-color: #e03e2d;
+  color: #e03e2d;
+}
+
+.primary {
+  margin-left: auto;
+  padding: 8px 18px;
+  border: 0;
+  background: #006d78;
+  color: #fff;
+  font-weight: 700;
+}
+
+.primary:hover {
+  background: #004e56;
+  color: #fff;
+}
+
+.primary:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.status {
+  margin: 0;
+  color: #6b6b6b;
+  font-size: 12px;
+}
+
+.toast {
+  position: fixed;
+  bottom: calc(var(--nav-h) + 16px);
+  left: 50%;
+  z-index: 200;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: toast-in 0.2s ease;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
