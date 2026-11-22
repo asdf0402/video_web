@@ -79,7 +79,7 @@ video_web_src/
     model/            요청/응답 Pydantic 모델
   frontend/           HTML/CSS/JS — /static/ 으로 서빙
 tests/                pytest
-docs/                 API 명세 / 할 일 목록
+docs/                 API 명세 / DB 구조 / 할 일 목록
 ```
 
 저장소는 셋으로 나뉩니다.
@@ -116,6 +116,7 @@ python -m pytest
 | 문서 | 내용 |
 |---|---|
 | [`docs/API.md`](docs/API.md) | 엔드포인트 명세 |
+| [`docs/DATABASE.md`](docs/DATABASE.md) | PostgreSQL·MongoDB·MinIO 데이터 구조 |
 | [`docs/ToDoList.md`](docs/ToDoList.md) | 남은 작업과 우선순위 |
 | [`video_web_src/backend/recommend_system/README.md`](video_web_src/backend/recommend_system/README.md) | 추천 모델 학습 파이프라인 |
 | [`video_web_src/backend/recommend_system/test/README.md`](video_web_src/backend/recommend_system/test/README.md) | 공개 데이터셋(KuaiRand 등) 오프라인 평가 |
