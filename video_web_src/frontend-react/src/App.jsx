@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import ChannelManagePage from './pages/ChannelManagePage/ChannelManagePage.jsx'
 import ChannelPage from './pages/ChannelPage/ChannelPage.jsx'
 import HomePage from './pages/HomePage/HomePage.jsx'
 import PlayerPage from './pages/PlayerPage/PlayerPage.jsx'
@@ -15,6 +16,7 @@ function App() {
       </Route>
       <Route path="/setting" element={<SettingsPage />} />
       <Route path="/channel/:channelId" element={<ChannelPage />} />
+      <Route path="/channel/:channelId/manage" element={<ChannelManagePage />} />
       <Route path="/video/:videoId" element={<PlayerPage />} />
     </Routes>
   )
