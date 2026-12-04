@@ -31,6 +31,8 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
 | `GET` | `/channel/{channel_id}` | 선택 | `?page` | `200` | 채널 상세 + 영상 목록 (JSON/HTML 협상) |
 | `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
+| `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
+| `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
 
 ### 동영상 (Video)
 
@@ -38,7 +40,6 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 |--------|------|:----:|-----------|:----:|------|
 | `GET` | `/videos` | — | `?page` | `200` | 공개 영상 목록 (페이지네이션) |
 | `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
-| `DELETE` | `/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
 
 ### 페이지 (HTML 서빙)
 
@@ -403,6 +404,57 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
+### PATCH /channel/video/{video_id}
+
+영상 정보를 수정합니다. **인증 필요.** 채널 소유자만 수정할 수 있습니다. 보낸 필드만 바뀌고, 생략하거나 `null`인 필드는 그대로 둡니다.
+
+**요청 본문** (`application/json`)
+
+```json
+{
+  "title": "string (≤100자, 공백만 불가)",
+  "description": "string",
+  "visibility": "public | unlisted | private"
+}
+```
+
+**응답** `200`
+
+```json
+{
+  "id": "string",
+  "title": "string",
+  "description": "string",
+  "visibility": "public",
+  "status": "ready"
+}
+```
+
+**에러**
+- `401` — 인증 실패
+- `403` — `"수정 권한이 없습니다."`
+- `404` — `"영상을 찾을 수 없습니다."`
+- `422` — 제목 공백/100자 초과, 허용되지 않는 `visibility`
+
+> 공개 범위(`visibility`)가 바뀌면 홈 피드 캐시를 비워, 비공개로 바꾼 영상이 피드에 남지 않게 합니다.
+
+---
+
+### DELETE /channel/video/{video_id}
+
+영상을 삭제합니다. **인증 필요.** 채널 소유자만 삭제할 수 있습니다.
+
+**응답** `204` — 본문 없음
+
+**에러**
+- `401` — 인증 실패
+- `403` — `"삭제 권한이 없습니다."`
+- `404` — `"영상을 찾을 수 없습니다."`
+
+> 경로에 채널 ID를 넣지 않습니다(사용자당 채널 1개, 소유권은 서버가 로그인 사용자로 확인). 영상 ID는 UUID라 `/channel/{channel_id}/subscribe` 등과 경로 모양이 겹쳐도 실제로 충돌하지 않습니다.
+
+---
+
 ## 동영상 (Video)
 
 ### GET /videos
@@ -480,17 +532,3 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 **에러**
 - `404` — `"영상을 찾을 수 없습니다."` (없는 영상 또는 권한 없는 private)
-
----
-
-### DELETE /video/{video_id}
-
-영상을 삭제합니다. **인증 필요.** 채널 소유자만 삭제할 수 있습니다.
-
-**응답** `204` — 본문 없음
-
-**에러**
-- `401` — 인증 실패
-- `403` — `"삭제 권한이 없습니다."`
-- `404` — `"영상을 찾을 수 없습니다."`
-
