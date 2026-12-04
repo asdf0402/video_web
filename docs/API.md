@@ -11,7 +11,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
 |--------|------|:----:|-----------|:----:|------|
 | `GET` | `/videos/home` | 선택 | `?page` `?seed` | `200` | 홈 피드 (로그인 + 추천 모델 → 개인화, 그 외 최신순) |
-| `GET` | `/videos/subscribe` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
+| `GET` | `/videos/subscriptions` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
 | `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
 | `GET` | `/videos/hot` | — | `?page` | `200` | 핫한 동영상 |
 | `GET` | `/videos/library` | 필수 | — | `200` | 라이브러리 (시청기록 + 재생목록) |
@@ -46,14 +46,18 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `POST` | `/me/email` | 필수 | JSON | `200` | 이메일 변경 (5회/분) |
 | `DELETE` | `/me` | 필수 | JSON | `204` | 계정 탈퇴 — 채널·영상·댓글 등 전체 삭제 (3회/분) |
 
-### 페이지 (HTML 서빙)
+### 페이지 (React 라우트)
 
-| 메서드 | 경로 | 설명 |
-|--------|------|------|
-| `GET` | `/` | 메인 페이지 |
-| `GET` | `/player?v=<video_id>` | 플레이어 페이지 |
-| `GET` | `/setting` | 설정 페이지 |
-| `GET` | `/login-page` | 로그인 페이지 |
+> 서버 API가 아니라 React Router(`frontend-react/src/App.jsx`)의 화면 주소입니다. 상세는 [페이지 라우트](#페이지-라우트-react)를 보세요.
+
+| 경로 | 화면 |
+|------|------|
+| `/` | 홈 (피드·구독·라이브러리 탭, 하단 내비) |
+| `/playlist/:playlistId` | 재생목록 상세 (홈 안에서 열림) |
+| `/video/:videoId` | 플레이어 |
+| `/channel/:channelId` | 채널 |
+| `/channel/:channelId/manage` | 채널 관리 (소유자) |
+| `/setting` | 설정 |
 
 ---
 
@@ -102,18 +106,35 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
-## 페이지 라우트 (HTML 서빙)
+## 페이지 라우트 (React)
 
-정적 HTML 페이지를 반환합니다. API라기보다 프론트엔드 진입점입니다.
+프론트엔드는 React SPA입니다. 화면 주소는 React Router가 처리하며, 서버는 화면마다 다른 HTML을 주지 않습니다.
 
-| 메서드 | 경로 | 설명 |
-|--------|------|------|
-| `GET` | `/` | 메인 페이지 (`index.html`) |
-| `GET` | `/player?v=<video_id>` | 플레이어 페이지 (`player.html`) |
-| `GET` | `/setting` | 설정 페이지 (`setting.html`) |
-| `GET` | `/login-page` | 로그인 페이지 (`login.html`) |
+| 경로 | 컴포넌트 | 설명 |
+|------|----------|------|
+| `/` | `HomePage` | 홈. 피드·구독·라이브러리는 탭으로 전환 (별도 주소 없음) |
+| `/playlist/:playlistId` | `HomePage` | 재생목록 상세. 홈과 같은 컴포넌트를 공유해 탭·피드 상태와 하단 내비가 유지됨 |
+| `/video/:videoId` | `PlayerPage` | 플레이어 |
+| `/channel/:channelId` | `ChannelPage` | 채널 |
+| `/channel/:channelId/manage` | `ChannelManagePage` | 채널 관리 (소유자) |
+| `/setting` | `SettingsPage` | 설정 |
 
-정적 자산(CSS/JS)은 `/static/<file>` 에서 서빙됩니다.
+로그인은 별도 페이지 없이 `LoginDialog`(모달)로 처리합니다.
+
+### 화면 주소와 API 주소가 겹칠 때
+
+`/video/{id}`, `/channel/{id}`, `/playlist/{id}`처럼 화면 주소와 API 주소가 같은 경우 **`Accept` 헤더로 구분**합니다.
+
+| 요청 | `Accept` | 응답 |
+|------|----------|------|
+| 주소창 입력·새로고침 | `text/html` | React 앱 (`index.html`) |
+| 앱 내부 `fetch` | `application/json` | JSON 데이터 |
+
+- 앱 안에서 `<Link>`로 이동하면 서버에 페이지를 요청하지 않고, 화면 컴포넌트가 JSON만 요청합니다.
+- 따라서 React에서 이 경로들로 데이터를 받을 때는 **반드시 `Accept: application/json`** 을 보내야 합니다.
+- 개발 서버(Vite)도 같은 규칙으로 프록시합니다 (`vite.config.js`의 `bypass`).
+
+> 향후 검토: API를 `/api/...` 아래로 모으면 `Accept` 분기 없이 경로만으로 화면/데이터를 구분할 수 있습니다.
 
 ---
 
@@ -121,7 +142,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 > **경로 규칙** — `/videos/...`는 사용자 기준 피드, `/channel/{channel_id}/videos`는 채널 영상 목록, `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
 >
-> **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscribe`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
+> **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscriptions`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
 
 ```json
 {
@@ -165,7 +186,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
-### GET /videos/subscribe
+### GET /videos/subscriptions
 
 구독한 채널들의 영상을 최신순으로 반환합니다. **인증 필요.**
 
