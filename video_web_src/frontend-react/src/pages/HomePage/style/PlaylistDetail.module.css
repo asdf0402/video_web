@@ -1,0 +1,118 @@
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.back {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.back:hover {
+  background: #f5f5f5;
+  color: #111;
+}
+
+.back svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.meta {
+  color: #6b6b6b;
+  font-size: 13px;
+}
+
+.deletePlaylist {
+  margin-left: auto;
+  padding: 6px 14px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: #fff;
+  color: #e03e2d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.deletePlaylist:hover {
+  background: #f5f5f5;
+}
+
+.message {
+  margin: 0;
+  padding: 40px 0;
+  color: #6b6b6b;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* 홈 피드 그리드와 같은 배치 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 30px 20px;
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.remove {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #f5f5f5;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: #ddd;
+}
+
+.deletePlaylist:disabled,
+.remove:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

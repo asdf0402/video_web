@@ -1,0 +1,322 @@
+.main {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding: 12px 4px 20px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.count {
+  color: #8a8a8a;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seeAll {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.seeAll:hover {
+  border-color: #8a8a8a;
+  color: #111;
+}
+
+.empty {
+  margin: 0;
+  padding: 8px 0;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+
+/* 백엔드가 아직 없는 섹션 안내 */
+.pending {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid #ebebeb;
+  border-radius: 10px;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+
+.loginNeeded {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 20px;
+  border: 1px solid #ebebeb;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.loginNeeded p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.loginNeeded button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #006d78;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.create {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.create input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fafafa;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.create input:focus {
+  border-color: #00b3c2;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(0 179 194 / 16%);
+}
+
+.create button {
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #006d78;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.create button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ── 카드 그리드: 데스크톱 5칸 → 태블릿 3칸 → 모바일 2칸 ── */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* 접힌 상태에서는 첫 줄만 보인다. */
+.grid[data-collapsed] > :nth-child(n + 6) {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .grid[data-collapsed] > :nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid[data-collapsed] > :nth-child(n + 3) {
+    display: none;
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #ebebeb;
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #111;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* 재생목록 카드는 제목 링크가 카드 전체를 덮어 클릭 영역이 된다(삭제 버튼은 그 위). */
+.cardLink {
+  text-decoration: none;
+}
+
+.cardLink::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.meta {
+  overflow: hidden;
+  color: #6b6b6b;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 시청 기록: 이어보기 진행바 */
+.progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: rgb(0 0 0 / 28%);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: #f44;
+}
+
+/* 담긴 영상 수를 썸네일 하단에 얹는다. 그라디언트는 흰 글자 가독성용. */
+.countOverlay {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 16px 8px 6px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 70%));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.card:hover .delete,
+.delete:focus-visible {
+  opacity: 1;
+}
+
+/* 호버가 없는 터치 기기에서는 항상 보인다. */
+@media (hover: none) {
+  .delete {
+    opacity: 1;
+  }
+}
+
+.delete:hover {
+  background: #e03e2d;
+}
+
+.newTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 16 / 9;
+  border: 1px dashed #8ce9f4;
+  border-radius: 9px;
+  background: transparent;
+  color: #006d78;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.newTile svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.newTile:hover {
+  border-color: #006d78;
+  background: #dffcff;
+}

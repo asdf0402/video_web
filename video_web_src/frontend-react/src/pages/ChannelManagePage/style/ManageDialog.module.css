@@ -1,0 +1,171 @@
+/* 업로드·영상 수정 모달 공통 틀 */
+.dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #111;
+  font: 14px 'Noto Sans KR', sans-serif;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px;
+  border-bottom: 1px solid #ebebeb;
+  background: #fff;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.close {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #6b6b6b;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: #111;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+}
+
+.submit {
+  align-self: stretch;
+  height: 48px;
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+/* ── 업로드 드롭존 ── */
+.dropZone {
+  padding: 28px 16px;
+  border: 1px dashed #8ce9f4;
+  border-radius: 10px;
+  background: #dffcff;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.dropZone:hover,
+.dropZone:focus-visible {
+  border-color: #006d78;
+}
+
+.dropZone[data-dragover] {
+  border-color: #006d78;
+  background: #bcf8fe;
+}
+
+.dropIcon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: #006d78;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dropText {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.dropHint {
+  margin: 4px 0 0;
+  color: #8a8a8a;
+  font-size: 12px;
+}
+
+.fileInfo {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.fileInfo small {
+  display: block;
+  margin-top: 2px;
+  color: #6b6b6b;
+  font-weight: 400;
+}
+
+.thumbPreview {
+  width: 100%;
+  max-height: 180px;
+  margin-top: 4px;
+  border: 1px solid #ebebeb;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f5f5f5;
+}
+
+.progressTrack span {
+  display: block;
+  height: 100%;
+  background: #006d78;
+  transition: width 0.15s;
+}
+
+.progressValue {
+  min-width: 36px;
+  color: #6b6b6b;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 좁은 화면에서는 모달이 화면 전체를 채운다. */
+@media (max-width: 600px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+}

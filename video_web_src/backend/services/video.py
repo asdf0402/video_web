@@ -130,6 +130,17 @@ def _get_recency_feed(session: Session, page: int, category_id: int | None = Non
     return result
 
 
+def get_subscription_feed(session: Session, user_id: str, page: int) -> dict:
+    videos, channel_names, channel_avatars, total = video_data.get_public_videos_page(
+        session, page, subscriber_id=user_id
+    )
+    return {
+        "videos": _serialize_video_cards(videos, channel_names, channel_avatars),
+        "total": total,
+        "page": page,
+    }
+
+
 def _get_personalized_feed(session: Session, page: int, current_user, recommender,
                            watch_history=None, seed=None) -> dict:
     """개인화 피드 한 페이지. 정렬용 (video_id, 가중치) 리스트를 유저별로 캐시한다.

@@ -17,6 +17,7 @@ from .exceptions import VideoDeletionError
 from .objects import ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, LimitedReader, get_presigned_url
 from .tables.channel import Channel
 from .tables.playlist_video import PlaylistVideo
+from .tables.subscription import Subscription
 from .tables.user import User
 from .tables.video import Video
 from .tables.video_like import VideoLike
@@ -124,19 +125,24 @@ def get_channel_total_views(session: Session, channel_id: str) -> int:
 
 
 def get_public_videos_page(session: Session, page: int = 1, page_size: int = 12,
-                           category_id: int | None = None):
+                           category_id: int | None = None, *, subscriber_id: str | None = None):
     offset = (page - 1) * page_size
     # 처리 완료(ready)된 공개 영상만 노출한다(처리중/실패 영상은 홈에서 숨김).
     conditions = [Video.visibility == "public", Video.status == "ready"]
     if category_id is not None:
         conditions.append(Video.category_id == category_id)
+    if subscriber_id is not None:
+        subscribed_channels = select(Subscription.channel_id).where(
+            Subscription.user_id == subscriber_id
+        )
+        conditions.append(Video.channel_id.in_(subscribed_channels))
     total = session.exec(
         select(func.count(Video.id)).where(*conditions)
     ).one()
     videos = session.exec(
         select(Video)
         .where(*conditions)
-        .order_by(Video.uploaded_at.desc())
+        .order_by(Video.uploaded_at.desc(), Video.id.desc())
         .offset(offset)
         .limit(page_size)
     ).all()

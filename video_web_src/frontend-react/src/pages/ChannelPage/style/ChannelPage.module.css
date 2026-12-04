@@ -1,0 +1,149 @@
+.page {
+  min-height: 100vh;
+  padding-top: var(--header-h);
+  box-sizing: border-box;
+  background: #f5f5f5;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--header-h) + 60px) 16px 40px;
+  color: #6b6b6b;
+  font-size: 14px;
+}
+
+.message p {
+  margin: 0;
+}
+
+.message a {
+  color: #006d78;
+}
+
+/* 탭은 배너 밖 형제 요소라 스크롤해도 헤더 바로 아래에 붙어 있는다. */
+.tabs {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid #ebebeb;
+  background: #fff;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  flex: none;
+  height: 43px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: #8a8a8a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.tab:hover {
+  color: #111;
+}
+
+.tab[aria-selected='true'] {
+  color: #111;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #006d78;
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tool svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* 동영상 탭은 흰 바닥, 나머지 탭은 회색 바닥 위에 흰 카드를 얹는다. */
+.videosPanel {
+  padding: 24px;
+  background: #fff;
+}
+
+.panel {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+}
+
+.pending {
+  max-width: 860px;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid #ebebeb;
+  border-radius: 10px;
+  background: #fff;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .tabs {
+    padding: 0 8px;
+  }
+
+  /* 좁은 화면에서는 준비 중인 도구 버튼을 숨겨 탭 자리를 남긴다. */
+  .tools {
+    display: none;
+  }
+
+  .videosPanel,
+  .panel {
+    padding: 16px;
+  }
+}

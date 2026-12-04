@@ -1,0 +1,174 @@
+/* 오른쪽 열은 화면에 붙어 따로 스크롤한다(왼쪽 본문이 길어져도 댓글이 따라 늘어나지 않도록). */
+.comments {
+  position: sticky;
+  top: calc(var(--header-h) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100vh - var(--header-h) - 32px);
+  padding: 18px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: #fff;
+  scrollbar-color: #ddd transparent;
+  scrollbar-width: thin;
+}
+
+.header {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.total {
+  color: #6b6b6b;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  margin: 0;
+  color: #8a8a8a;
+  font-size: 13px;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ebebeb;
+  color: #6b6b6b;
+  font-size: 13px;
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.form {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field textarea {
+  min-height: 32px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid #ddd;
+  background: transparent;
+  color: #111;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  resize: none;
+  /* 입력한 줄 수만큼 자동으로 늘어난다(지원 브라우저). */
+  field-sizing: content;
+}
+
+.field textarea:focus {
+  border-bottom-color: #006d78;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.formActions button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.formActions button[type='submit'] {
+  background: #006d78;
+  color: #fff;
+}
+
+.formActions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 10px;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.author {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.time {
+  color: #8a8a8a;
+  font-size: 12px;
+}
+
+.delete {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8a8a8a;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.delete:hover {
+  color: #e03e2d;
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 좁은 화면에서는 댓글이 본문 아래로 내려가므로 붙박이·자체 스크롤을 푼다. */
+@media (max-width: 1024px) {
+  .comments {
+    position: static;
+    max-height: none;
+  }
+}

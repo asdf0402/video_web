@@ -5,9 +5,56 @@ from sqlalchemy import Update, text
 from video_web_src.backend.data.tables.channel import Channel
 from video_web_src.backend.data.tables.subscription import Subscription
 from video_web_src.backend.data.tables.user import User
+from video_web_src.backend.data.tables.video import Video
 from video_web_src.backend.data.subscription import unsubscribe
 
 from .test_channels import JSON, _seed_channel_with_video, patch_presign  # noqa: F401
+from .test_videos import _seed_video
+
+
+def test_subscription_feed_requires_auth(client: TestClient):
+    assert client.get("/videos/subscriptions").status_code == 401
+
+
+def test_subscription_feed_filters_and_paginates(auth_client, db_session, patch_presign):
+    client, _ = auth_client
+    subscribed, original = _seed_video(db_session, owner_id="subscribed-owner")
+    other, _ = _seed_video(db_session, owner_id="other-owner")
+    assert client.post(f"/channel/{subscribed.id}/subscribe").status_code == 200
+    db_session.add(Subscription(user_id="subscribed-owner", channel_id=other.id))
+    for number in range(12):
+        db_session.add(Video(
+            channel_id=subscribed.id,
+            category_id=original.category_id,
+            title=f"Video {number}",
+            minio_key=f"fixture-{number}",
+            status="ready",
+        ))
+    for visibility, status in [("private", "ready"), ("public", "processing")]:
+        db_session.add(Video(
+            channel_id=subscribed.id,
+            category_id=original.category_id,
+            title="Excluded video",
+            minio_key=f"{visibility}-{status}",
+            visibility=visibility,
+            status=status,
+        ))
+    db_session.commit()
+
+    first_response = client.get("/videos/subscriptions")
+    second_response = client.get("/videos/subscriptions?page=2")
+    assert first_response.status_code == second_response.status_code == 200
+    first, second = first_response.json(), second_response.json()
+    assert first["total"] == second["total"] == 13
+    assert len(first["videos"]) == 12
+    assert len(second["videos"]) == 1
+    videos = first["videos"] + second["videos"]
+    assert len({video["id"] for video in videos}) == 13
+    assert {video["channel_id"] for video in videos} == {subscribed.id}
+    assert all(video["title"] != "Excluded video" for video in videos)
+
+    assert client.delete(f"/channel/{subscribed.id}/subscribe").status_code == 200
+    assert client.get("/videos/subscriptions").json()["videos"] == []
 
 
 # ── 구독/구독취소 ────────────────────────────────────────

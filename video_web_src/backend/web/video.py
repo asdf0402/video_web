@@ -62,6 +62,15 @@ async def get_videos(
     )
 
 
+@router.get("/videos/subscriptions", response_model=FeedOut)
+def get_subscription_feed(
+    session: SessionDep,
+    page: int = Query(1, ge=1),
+    current_user=Depends(auth.get_current_user),
+):
+    return video_service.get_subscription_feed(session, current_user.id, page)
+
+
 # Accept 헤더로 분기해 HTML(FileResponse) 또는 재생 JSON을 돌려준다. FastAPI는 Response
 # 인스턴스를 반환하면 response_model을 건너뛰므로, HTML 응답은 그대로 통과하고 JSON
 # 응답만 PlaybackOut으로 검증된다.

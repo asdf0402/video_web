@@ -1,0 +1,118 @@
+.dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid #ebebeb;
+  border-radius: 16px;
+  color: #111;
+  font: 14px 'Noto Sans KR', sans-serif;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+
+.dialog h2 {
+  margin: 0 0 20px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+}
+
+.avatarPick {
+  position: relative;
+  justify-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.avatar {
+  box-sizing: border-box;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #ccc;
+  border-radius: 50%;
+  background: #f5f5f5;
+  color: #6b6b6b;
+  font-size: 28px;
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.avatarPick:focus-within .avatar {
+  border-color: #00b3c2;
+  box-shadow: 0 0 0 3px rgb(0 179 194 / 16%);
+}
+
+.hint {
+  color: #6b6b6b;
+  font-size: 12px;
+}
+
+/* 시각적으로만 숨겨 라벨 클릭·키보드 포커스는 그대로 받는다. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: #6b6b6b;
+  font-size: 13px;
+}
+
+.name {
+  padding: 10px 12px;
+  border: 1px solid #ebebeb;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #111;
+  font-size: 14px;
+}
+
+.field small {
+  color: #8a8a8a;
+  font-size: 12px;
+}
+
+.error {
+  margin: 0;
+  color: #b42318;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.actions button {
+  padding: 10px 16px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions button[type='submit'] {
+  border-color: transparent;
+  background: #006d78;
+  color: #fff;
+}
+
+.actions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
