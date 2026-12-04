@@ -13,3 +13,9 @@ REFRESH_RATE_LIMIT = "30/minute"
 PASSWORD_CHANGE_RATE_LIMIT = "5/minute"
 EMAIL_CHANGE_RATE_LIMIT = "5/minute"
 ACCOUNT_DELETE_RATE_LIMIT = "3/minute"
+# 업로드는 건당 백그라운드 트랜스코드(공유 스레드풀을 최대 FFMPEG_TIMEOUT_SEC 점유)를,
+# 댓글은 Mongo 쓰기를, 카테고리 가중치 변경은 요청 내 동기 torch 재계산(CPU)을 유발하므로
+# 남용/DoS를 막기 위해 제한한다.
+UPLOAD_RATE_LIMIT = "10/minute"
+COMMENT_RATE_LIMIT = "20/minute"
+CATEGORY_WEIGHTS_RATE_LIMIT = "10/minute"

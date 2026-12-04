@@ -6,7 +6,7 @@ ALLOWED_VISIBILITIES = {"public", "unlisted", "private"}
 class VideoUpdateForm(BaseModel):
     """영상 메타데이터 부분 수정 — None인 필드는 건드리지 않는다(PATCH 시맨틱)."""
     title: str | None = Field(default=None, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
     visibility: str | None = None
 
     @field_validator("title")

@@ -42,3 +42,35 @@ def test_invalid_email_rejected():
 def test_name_is_stripped():
     user = UserSignup(**{**VALID, "name": "  홍길동  "})
     assert user.name == "홍길동"
+
+
+@pytest.mark.parametrize("password", ["", "   ", "1", "short"])
+def test_short_or_blank_password_rejected(password):
+    # 빈/사소한 비밀번호는 자격증명 추측·크리덴셜 스터핑에 취약하므로 막는다.
+    with pytest.raises(ValidationError):
+        UserSignup(**{**VALID, "password": password})
+
+
+def test_min_length_password_accepted():
+    # 최소 길이(8자) 경계는 통과한다.
+    user = UserSignup(**{**VALID, "password": "12345678"})
+    assert user.password == "12345678"
+
+
+@pytest.mark.parametrize("username", [
+    "ab",              # 3자 미만
+    "a" * 33,          # 32자 초과
+    "bad user",        # 공백
+    "bad/user",        # 슬래시(MinIO 키 조작 벡터)
+    "../etc",          # 경로 문자
+    "한글아이디",        # 허용 문자셋 밖
+])
+def test_invalid_username_rejected(username):
+    with pytest.raises(ValidationError):
+        UserSignup(**{**VALID, "username": username})
+
+
+@pytest.mark.parametrize("username", ["abc", "user_1", "a.b-c", "A" * 32])
+def test_valid_username_accepted(username):
+    user = UserSignup(**{**VALID, "username": username})
+    assert user.username == username

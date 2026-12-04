@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from ..data.database_init import SessionDep
+from ..limiter import limiter, CATEGORY_WEIGHTS_RATE_LIMIT
 from ..model import CategoryWeightsForm, CategoryWeightsOut
 from ..services import auth
 from ..services import recommend as recommend_service
@@ -19,7 +20,9 @@ def get_my_category_weights(
 
 
 @router.put("/me/category-weights", response_model=CategoryWeightsOut)
+@limiter.limit(CATEGORY_WEIGHTS_RATE_LIMIT)
 async def update_my_category_weights(
+    request: Request,
     form: CategoryWeightsForm,
     session: SessionDep,
     current_user=Depends(auth.get_current_user),

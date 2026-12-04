@@ -12,6 +12,7 @@ from ..model import (
     PlaylistListOut,
     SubscriptionOut,
 )
+from ..limiter import limiter, UPLOAD_RATE_LIMIT
 from ..services import auth
 from ..services import channel as channel_service
 from ..services import playlist as playlist_service
@@ -111,6 +112,7 @@ def unsubscribe_channel(
 #-----------------------비디오 업로드--------------------#
 
 @router.post("/channel/upload", status_code=202)
+@limiter.limit(UPLOAD_RATE_LIMIT)
 def upload_video(
     request: Request,
     form: Annotated[VideoUploadForm, Depends()],
