@@ -15,7 +15,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
 | `GET` | `/videos/hot` | — | `?page` | `200` | 핫한 동영상 |
 | `GET` | `/videos/library` | 필수 | — | `200` | 라이브러리 (시청기록 + 재생목록) |
-| `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
+
 
 ### 채널 (Channel)
 
@@ -23,6 +23,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 |--------|------|:----:|-----------|:----:|------|
 | `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
 | `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) |
+| `GET` | `/channel/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
 | `GET` | `/channel/{channel_id}/videos` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
 | `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
 | `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
@@ -54,7 +55,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 |------|------|
 | `/` | 홈 (피드·구독·라이브러리 탭, 하단 내비) |
 | `/playlist/:playlistId` | 재생목록 상세 (홈 안에서 열림) |
-| `/video/:videoId` | 플레이어 |
+| `/channel/video/:videoId` | 플레이어 |
 | `/channel/:channelId` | 채널 |
 | `/channel/:channelId/manage` | 채널 관리 (소유자) |
 | `/setting` | 설정 |

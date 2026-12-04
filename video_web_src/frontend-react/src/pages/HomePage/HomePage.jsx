@@ -17,6 +17,26 @@ export default function HomePage() {
   // /playlist/:id 이면 홈 본문 대신 재생목록 상세를 보여주고 내비는 「라이브러리」에 둔다.
   const playlistId = useMatch('/playlist/:playlistId')?.params.playlistId
 
+  //영상들
+  const [homeVideos, setHomeVideos] = useState([])
+  const [categoryVideos, setCategoryVideos] = useState([])
+  const [hotVideos, setHotVideos] = useState([])
+  const [subscriptionsVideos, setSubscriptionsVideos] = useState([])
+  const [historyVideos, setHistoryVideos] = useState([])
+  const [watchLaterVideos, setWatchLaterVideos] = useState([])
+  const [likeVideos, setLikeVideos ] = usesState([])
+  const [commentedVideos, setCommentedVideos] = useState([])
+  const [playlists, setPlaylists] = useState([]);
+  
+  // 탭에 맞는 영상 배열을 고른다(카테고리 탭에서 '전체'면 홈 영상).
+  const videosByTab = {
+    home: homeVideos,
+    category: categoryId == null ? homeVideos : categoryVideos,
+    hot: hotVideos,
+    subscriptions: subscriptionsVideos,
+  }
+  const videos = videosByTab[activeTab] ?? []
+
   function selectTab(tab) {
     // 「카테고리」를 한 번 더 누르면 홈으로 돌아간다(필터도 해제).
     const next = tab === 'category' && activeTab === 'category' && !playlistId ? 'home' : tab
@@ -45,6 +65,7 @@ export default function HomePage() {
             suspended={Boolean(playlistId)}
             categoryId={categoryId}
             onCategoryChange={setCategoryId}
+            videos={videos}
           />
         </div>
         {playlistId && (
