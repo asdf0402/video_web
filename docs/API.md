@@ -6,6 +6,28 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 > 인증 표기: **—** 불필요 · **선택** 비로그인 가능(로그인 시 응답 달라짐) · **필수** 로그인 필요 · **쿠키** refresh 쿠키 필요
 
+### 동영상 (Video)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `GET` | `/videos/home` | 선택 | `?page` `?seed` | `200` | 홈 피드 (로그인 + 추천 모델 → 개인화, 그 외 최신순) |
+| `GET` | `/videos/subscribe` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
+| `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
+| `GET` | `/videos/hot` | — | `?page` | `200` | 핫한 동영상 |
+| `GET` | `/videos/library` | 필수 | — | `200` | 라이브러리 (시청기록 + 재생목록) |
+| `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
+
+### 채널 (Channel)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
+| `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) |
+| `GET` | `/channel/{channel_id}/videos` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
+| `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
+| `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
+| `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
+
 ### 인증 (Auth)
 
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
@@ -23,28 +45,6 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `POST` | `/me/password` | 필수 | JSON | `200` | 비밀번호 변경 — 다른 기기 세션 폐기 (5회/분) |
 | `POST` | `/me/email` | 필수 | JSON | `200` | 이메일 변경 (5회/분) |
 | `DELETE` | `/me` | 필수 | JSON | `204` | 계정 탈퇴 — 채널·영상·댓글 등 전체 삭제 (3회/분) |
-
-### 채널 (Channel)
-
-| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
-|--------|------|:----:|-----------|:----:|------|
-| `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
-| `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) |
-| `GET` | `/channel/{channel_id}/videos` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
-| `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
-| `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
-| `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
-
-### 동영상 (Video)
-
-| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
-|--------|------|:----:|-----------|:----:|------|
-| `GET` | `/videos/home` | 선택 | `?page` `?seed` | `200` | 홈 피드 (로그인 + 추천 모델 → 개인화, 그 외 최신순) |
-| `GET` | `/videos/subscribe` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
-| `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
-| `GET` | `/videos/hot` | — | `?page` | `200` | 핫한 동영상 |
-| `GET` | `/videos/library` | 필수 | — | `200` | 라이브러리 (시청기록 + 재생목록) |
-| `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
 
 ### 페이지 (HTML 서빙)
 
@@ -117,185 +117,163 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
-## 인증 (Auth)
+## 동영상 (Video)
 
-### POST /login
-
-로그인. 성공 시 `access_token` / `refresh_token` 쿠키를 설정합니다.
-
-**요청 본문** (`application/json`)
+> **경로 규칙** — `/videos/...`는 사용자 기준 피드, `/channel/{channel_id}/videos`는 채널 영상 목록, `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
+>
+> **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscribe`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
 
 ```json
 {
-  "username": "string",
-  "password": "string"
+  "videos": [
+    {
+      "id": "string",
+      "title": "string",
+      "channel_id": "string",
+      "channel_name": "string",
+      "channel_avatar": "presigned URL | null",
+      "thumbnail_url": "presigned URL | null",
+      "views": 0,
+      "uploaded_at": "datetime"
+    }
+  ],
+  "total": 0,
+  "page": 1
 }
 ```
 
-**응답** `200`
+---
 
-```json
-{ "message": "로그인 성공", "username": "string" }
-```
+### GET /videos/home
+
+홈 피드. **선택적 인증.**
+
+- 로그인 + 추천 모델 로드 시: 개인화 순서(사용자별 캐시, 시청·카테고리 가중치 변경 시 재계산).
+- 비로그인 또는 모델 없음: 최신순.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+| `seed` | string | — | 새로고침별 셔플 시드. 같은 seed면 같은 순서(무한 스크롤 일관성), 없으면 점수 내림차순. 최신순 피드에서는 무시 |
+
+**응답** `200` — `FeedOut`
 
 **에러**
-- `401` — `"아이디 또는 비밀번호가 올바르지 않습니다."` (아이디 없음/비밀번호 불일치 동일 메시지 — 계정 존재 여부 노출 방지)
-- `429` — rate limit (10회/분)
+- `422` — `page` < 1
 
 ---
 
-### POST /sign-in
+### GET /videos/subscribe
 
-회원 가입. 가입 후 백그라운드로 기본 아바타가 생성됩니다.
+구독한 채널들의 영상을 최신순으로 반환합니다. **인증 필요.**
 
-**요청 본문** (`application/json`)
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200` — `FeedOut` (구독 채널이 없으면 `videos: []`, `total: 0`)
+
+**에러**
+- `401` — 미로그인
+- `422` — `page` < 1
+
+---
+
+### GET /videos/category/{category_id}
+
+특정 카테고리의 영상을 최신순으로 반환합니다(개인화 없음). 인증 불필요.
+
+카테고리 탐색 화면은 별도 묶음 API 없이, 클라이언트가 카테고리마다 이 엔드포인트를 호출해 섹션을 채웁니다.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200` — `FeedOut`
+
+**에러**
+- `404` — `"카테고리를 찾을 수 없습니다."`
+- `422` — `category_id` 또는 `page` < 1
+
+---
+
+### GET /videos/hot
+
+핫한 동영상 목록. 인증 불필요.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200` — `FeedOut`
+
+- 선정 기준: TBD
+
+---
+
+### GET /videos/library
+
+라이브러리 화면 데이터(시청기록 + 내 재생목록)를 한 번에 반환합니다. **인증 필요.**
+
+**응답** `200` — 형식 TBD
+
+**에러**
+- `401` — 미로그인
+
+---
+
+### GET /video/{video_id}
+
+재생용 메타데이터 + 화질별 presigned URL을 반환합니다. **선택적 인증.**
+
+- `<video>`가 MinIO에서 직접 받도록 presigned URL을 내려줍니다(Range 요청 지원 → 구간 탐색 가능).
+- `private` 영상은 채널 소유자에게만 노출, 그 외에는 존재를 숨기기 위해 `404`.
+- `ready` 영상 조회 시 조회수가 백그라운드에서 1 증가합니다.
+- 아직 `ready`가 아니면(`processing`/`failed`) 상태만 반환합니다.
+
+**응답** `200` — `ready` 상태
 
 ```json
 {
-  "username": "string",
-  "password": "string",
-  "name": "string",
-  "email": "user@example.com"
+  "id": "string",
+  "title": "string",
+  "status": "ready",
+  "description": "string",
+  "views": 0,
+  "uploaded_at": "datetime",
+  "duration_sec": 0,
+  "channel_id": "string",
+  "channel_name": "string",
+  "channel_avatar": "presigned URL | null",
+  "default_url": "presigned URL | null",
+  "qualities": [
+    { "resolution": 720, "url": "presigned URL" }
+  ]
 }
 ```
 
-**검증 규칙**
-- `password` — UTF-8 기준 72바이트 이하 (bcrypt 제한)
-- `username`, `name` — 공백만으로는 불가 (trim 후 비어있으면 거부)
-- `email` — 이메일 형식
-
-**응답** `200`
-
-```json
-{ "username": "string", "email": "user@example.com" }
-```
-
-**에러**
-- `409` — `"이미 존재하는 아이디입니다."` / `"이미 사용 중인 이메일입니다."`
-- `422` — `"아이디, 비밀번호, 이름, 이메일 형식이 올바르지 않습니다."`
-- `429` — rate limit (5회/분)
-
----
-
-### POST /refresh
-
-`refresh_token` 쿠키로 새 `access_token`/`refresh_token`을 발급합니다(토큰 회전).
-이전 refresh 토큰의 서버측 세션은 원자적으로 소비되어, **회전 이후 같은 토큰을 다시 쓰면 만료 전이라도 `401`** 입니다.
-
-**요청** — 본문 없음. `refresh_token` 쿠키 필요 (`Path=/refresh`).
-
-**응답** `200`
-
-```json
-{ "message": "토큰 갱신 완료" }
-```
-
-**에러**
-- `401` — `"Refresh Token이 없습니다."` / `"올바른 토큰 타입이 아닙니다."` / `"이미 사용되었거나 폐기된 토큰입니다."` / `"유효하지 않은 토큰입니다."`
-- `429` — rate limit (30회/분)
-
----
-
-### POST /logout
-
-`access_token` / `refresh_token` 쿠키를 삭제하고, access 토큰의 `sid`로 해당 refresh 세션을 서버에서도 폐기합니다(best-effort — access 쿠키가 이미 만료됐으면 쿠키 삭제만 수행).
-
-**요청** — 본문 없음.
-
-**응답** `200`
-
-```json
-{ "message": "로그아웃 성공" }
-```
-
----
-
-### GET /me
-
-현재 로그인 사용자 정보를 반환합니다. **인증 필요.**
-
-**응답** `200`
+**응답** `200` — `processing` / `failed` 상태
 
 ```json
 {
-  "username": "string",
-  "email": "user@example.com",
-  "name": "string",
-  "avatar_url": "https://... (presigned URL) | null",
-  "channel_id": "string | null"
+  "id": "string",
+  "title": "string",
+  "status": "processing",
+  "default_url": null,
+  "qualities": []
 }
 ```
 
 **에러**
-- `401` — `"유효하지 않은 토큰입니다."`
-
----
-
-## 계정 (Account)
-
-### POST /me/password
-
-비밀번호를 변경합니다. **인증 필요.** 성공 시 다른 기기의 refresh 세션을 전부 폐기하고, 요청한 기기에는 새 세션 쿠키를 재발급합니다(로그인 유지). 다른 기기의 access 토큰은 만료(최대 30분)까지 유효합니다.
-
-**요청** (JSON)
-
-```json
-{ "current_password": "string", "new_password": "string (≤72바이트, 공백만 불가)" }
-```
-
-**응답** `200`
-
-```json
-{ "message": "비밀번호가 변경되었습니다." }
-```
-
-**에러**
-- `400` — `"현재 비밀번호가 올바르지 않습니다."`
-- `401` — 미로그인
-- `422` — 새 비밀번호 형식 오류
-
----
-
-### POST /me/email
-
-이메일을 변경합니다. **인증 필요.** 비밀번호로 본인 확인을 거칩니다.
-
-**요청** (JSON)
-
-```json
-{ "new_email": "user@example.com", "password": "string" }
-```
-
-**응답** `200`
-
-```json
-{ "message": "이메일이 변경되었습니다.", "email": "user@example.com" }
-```
-
-**에러**
-- `400` — `"비밀번호가 올바르지 않습니다."`
-- `401` — 미로그인
-- `409` — `"이미 사용 중인 이메일입니다."`
-- `422` — 이메일 형식 오류
-
----
-
-### DELETE /me
-
-계정을 탈퇴합니다. **인증 필요.** 비밀번호로 본인 확인 후, 채널·업로드 영상(MinIO 객체/Mongo 문서/PG 행)·댓글·시청기록·구독·좋아요·아바타·refresh 세션·유저 행을 모두 삭제하고 인증 쿠키를 제거합니다. 중간 단계가 실패하면 `500`을 반환하며, 유저 행이 남아 있어 같은 요청으로 재시도할 수 있습니다(외부 저장소 삭제는 idempotent).
-
-**요청** (JSON)
-
-```json
-{ "password": "string" }
-```
-
-**응답** `204` — 본문 없음.
-
-**에러**
-- `400` — `"비밀번호가 올바르지 않습니다."`
-- `401` — 미로그인
-- `500` — 저장소 정리 실패 (`"계정 삭제 중 오류가 발생했습니다. (MinIO|MongoDB|PostgreSQL)"`)
+- `404` — `"영상을 찾을 수 없습니다."` (없는 영상 또는 권한 없는 private)
 
 ---
 
@@ -482,160 +460,182 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
-## 동영상 (Video)
+## 인증 (Auth)
 
-> **경로 규칙** — `/videos/...`는 사용자 기준 피드, `/channel/{channel_id}/videos`는 채널 영상 목록, `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
->
-> **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscribe`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
+### POST /login
+
+로그인. 성공 시 `access_token` / `refresh_token` 쿠키를 설정합니다.
+
+**요청 본문** (`application/json`)
 
 ```json
 {
-  "videos": [
-    {
-      "id": "string",
-      "title": "string",
-      "channel_id": "string",
-      "channel_name": "string",
-      "channel_avatar": "presigned URL | null",
-      "thumbnail_url": "presigned URL | null",
-      "views": 0,
-      "uploaded_at": "datetime"
-    }
-  ],
-  "total": 0,
-  "page": 1
+  "username": "string",
+  "password": "string"
 }
+```
+
+**응답** `200`
+
+```json
+{ "message": "로그인 성공", "username": "string" }
+```
+
+**에러**
+- `401` — `"아이디 또는 비밀번호가 올바르지 않습니다."` (아이디 없음/비밀번호 불일치 동일 메시지 — 계정 존재 여부 노출 방지)
+- `429` — rate limit (10회/분)
+
+---
+
+### POST /sign-in
+
+회원 가입. 가입 후 백그라운드로 기본 아바타가 생성됩니다.
+
+**요청 본문** (`application/json`)
+
+```json
+{
+  "username": "string",
+  "password": "string",
+  "name": "string",
+  "email": "user@example.com"
+}
+```
+
+**검증 규칙**
+- `password` — UTF-8 기준 72바이트 이하 (bcrypt 제한)
+- `username`, `name` — 공백만으로는 불가 (trim 후 비어있으면 거부)
+- `email` — 이메일 형식
+
+**응답** `200`
+
+```json
+{ "username": "string", "email": "user@example.com" }
+```
+
+**에러**
+- `409` — `"이미 존재하는 아이디입니다."` / `"이미 사용 중인 이메일입니다."`
+- `422` — `"아이디, 비밀번호, 이름, 이메일 형식이 올바르지 않습니다."`
+- `429` — rate limit (5회/분)
+
+---
+
+### POST /refresh
+
+`refresh_token` 쿠키로 새 `access_token`/`refresh_token`을 발급합니다(토큰 회전).
+이전 refresh 토큰의 서버측 세션은 원자적으로 소비되어, **회전 이후 같은 토큰을 다시 쓰면 만료 전이라도 `401`** 입니다.
+
+**요청** — 본문 없음. `refresh_token` 쿠키 필요 (`Path=/refresh`).
+
+**응답** `200`
+
+```json
+{ "message": "토큰 갱신 완료" }
+```
+
+**에러**
+- `401` — `"Refresh Token이 없습니다."` / `"올바른 토큰 타입이 아닙니다."` / `"이미 사용되었거나 폐기된 토큰입니다."` / `"유효하지 않은 토큰입니다."`
+- `429` — rate limit (30회/분)
+
+---
+
+### POST /logout
+
+`access_token` / `refresh_token` 쿠키를 삭제하고, access 토큰의 `sid`로 해당 refresh 세션을 서버에서도 폐기합니다(best-effort — access 쿠키가 이미 만료됐으면 쿠키 삭제만 수행).
+
+**요청** — 본문 없음.
+
+**응답** `200`
+
+```json
+{ "message": "로그아웃 성공" }
 ```
 
 ---
 
-### GET /videos/home
+### GET /me
 
-홈 피드. **선택적 인증.**
+현재 로그인 사용자 정보를 반환합니다. **인증 필요.**
 
-- 로그인 + 추천 모델 로드 시: 개인화 순서(사용자별 캐시, 시청·카테고리 가중치 변경 시 재계산).
-- 비로그인 또는 모델 없음: 최신순.
+**응답** `200`
 
-**쿼리 파라미터**
-
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int (≥1) | 1 | 페이지 번호 |
-| `seed` | string | — | 새로고침별 셔플 시드. 같은 seed면 같은 순서(무한 스크롤 일관성), 없으면 점수 내림차순. 최신순 피드에서는 무시 |
-
-**응답** `200` — `FeedOut`
+```json
+{
+  "username": "string",
+  "email": "user@example.com",
+  "name": "string",
+  "avatar_url": "https://... (presigned URL) | null",
+  "channel_id": "string | null"
+}
+```
 
 **에러**
-- `422` — `page` < 1
+- `401` — `"유효하지 않은 토큰입니다."`
 
 ---
 
-### GET /videos/subscribe
+## 계정 (Account)
 
-구독한 채널들의 영상을 최신순으로 반환합니다. **인증 필요.**
+### POST /me/password
 
-**쿼리 파라미터**
+비밀번호를 변경합니다. **인증 필요.** 성공 시 다른 기기의 refresh 세션을 전부 폐기하고, 요청한 기기에는 새 세션 쿠키를 재발급합니다(로그인 유지). 다른 기기의 access 토큰은 만료(최대 30분)까지 유효합니다.
 
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int (≥1) | 1 | 페이지 번호 |
+**요청** (JSON)
 
-**응답** `200` — `FeedOut` (구독 채널이 없으면 `videos: []`, `total: 0`)
+```json
+{ "current_password": "string", "new_password": "string (≤72바이트, 공백만 불가)" }
+```
+
+**응답** `200`
+
+```json
+{ "message": "비밀번호가 변경되었습니다." }
+```
 
 **에러**
+- `400` — `"현재 비밀번호가 올바르지 않습니다."`
 - `401` — 미로그인
-- `422` — `page` < 1
+- `422` — 새 비밀번호 형식 오류
 
 ---
 
-### GET /videos/category/{category_id}
+### POST /me/email
 
-특정 카테고리의 영상을 최신순으로 반환합니다(개인화 없음). 인증 불필요.
+이메일을 변경합니다. **인증 필요.** 비밀번호로 본인 확인을 거칩니다.
 
-카테고리 탐색 화면은 별도 묶음 API 없이, 클라이언트가 카테고리마다 이 엔드포인트를 호출해 섹션을 채웁니다.
+**요청** (JSON)
 
-**쿼리 파라미터**
+```json
+{ "new_email": "user@example.com", "password": "string" }
+```
 
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int (≥1) | 1 | 페이지 번호 |
+**응답** `200`
 
-**응답** `200` — `FeedOut`
+```json
+{ "message": "이메일이 변경되었습니다.", "email": "user@example.com" }
+```
 
 **에러**
-- `404` — `"카테고리를 찾을 수 없습니다."`
-- `422` — `category_id` 또는 `page` < 1
-
----
-
-### GET /videos/hot
-
-핫한 동영상 목록. 인증 불필요.
-
-**쿼리 파라미터**
-
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int (≥1) | 1 | 페이지 번호 |
-
-**응답** `200` — `FeedOut`
-
-- 선정 기준: TBD
-
----
-
-### GET /videos/library
-
-라이브러리 화면 데이터(시청기록 + 내 재생목록)를 한 번에 반환합니다. **인증 필요.**
-
-**응답** `200` — 형식 TBD
-
-**에러**
+- `400` — `"비밀번호가 올바르지 않습니다."`
 - `401` — 미로그인
+- `409` — `"이미 사용 중인 이메일입니다."`
+- `422` — 이메일 형식 오류
 
 ---
 
-### GET /video/{video_id}
+### DELETE /me
 
-재생용 메타데이터 + 화질별 presigned URL을 반환합니다. **선택적 인증.**
+계정을 탈퇴합니다. **인증 필요.** 비밀번호로 본인 확인 후, 채널·업로드 영상(MinIO 객체/Mongo 문서/PG 행)·댓글·시청기록·구독·좋아요·아바타·refresh 세션·유저 행을 모두 삭제하고 인증 쿠키를 제거합니다. 중간 단계가 실패하면 `500`을 반환하며, 유저 행이 남아 있어 같은 요청으로 재시도할 수 있습니다(외부 저장소 삭제는 idempotent).
 
-- `<video>`가 MinIO에서 직접 받도록 presigned URL을 내려줍니다(Range 요청 지원 → 구간 탐색 가능).
-- `private` 영상은 채널 소유자에게만 노출, 그 외에는 존재를 숨기기 위해 `404`.
-- `ready` 영상 조회 시 조회수가 백그라운드에서 1 증가합니다.
-- 아직 `ready`가 아니면(`processing`/`failed`) 상태만 반환합니다.
-
-**응답** `200` — `ready` 상태
+**요청** (JSON)
 
 ```json
-{
-  "id": "string",
-  "title": "string",
-  "status": "ready",
-  "description": "string",
-  "views": 0,
-  "uploaded_at": "datetime",
-  "duration_sec": 0,
-  "channel_id": "string",
-  "channel_name": "string",
-  "channel_avatar": "presigned URL | null",
-  "default_url": "presigned URL | null",
-  "qualities": [
-    { "resolution": 720, "url": "presigned URL" }
-  ]
-}
+{ "password": "string" }
 ```
 
-**응답** `200` — `processing` / `failed` 상태
-
-```json
-{
-  "id": "string",
-  "title": "string",
-  "status": "processing",
-  "default_url": null,
-  "qualities": []
-}
-```
+**응답** `204` — 본문 없음.
 
 **에러**
-- `404` — `"영상을 찾을 수 없습니다."` (없는 영상 또는 권한 없는 private)
+- `400` — `"비밀번호가 올바르지 않습니다."`
+- `401` — 미로그인
+- `500` — 저장소 정리 실패 (`"계정 삭제 중 오류가 발생했습니다. (MinIO|MongoDB|PostgreSQL)"`)
