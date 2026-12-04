@@ -29,7 +29,8 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
 |--------|------|:----:|-----------|:----:|------|
 | `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
-| `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) — 영상 목록은 `/videos/channel/{channel_id}` |
+| `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) |
+| `GET` | `/channel/{channel_id}/videos` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
 | `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
 | `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
 | `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
@@ -41,7 +42,8 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | `GET` | `/videos/home` | 선택 | `?page` `?seed` | `200` | 홈 피드 (로그인 + 추천 모델 → 개인화, 그 외 최신순) |
 | `GET` | `/videos/subscribe` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
 | `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
-| `GET` | `/videos/channel/{channel_id}` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
+| `GET` | `/videos/hot` | — | `?page` | `200` | 핫한 동영상 |
+| `GET` | `/videos/library` | 필수 | — | `200` | 라이브러리 (시청기록 + 재생목록) |
 | `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
 
 ### 페이지 (HTML 서빙)
@@ -323,7 +325,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ### GET /channel/{channel_id}
 
-채널 정보를 반환합니다. **선택적 인증** — 로그인 사용자가 소유자면 `is_owner: true`, 구독 중이면 `is_subscribed: true`. 영상 목록은 포함하지 않으며 [`GET /videos/channel/{channel_id}`](#get-videoschannelchannel_id)로 따로 가져옵니다.
+채널 정보를 반환합니다. **선택적 인증** — 로그인 사용자가 소유자면 `is_owner: true`, 구독 중이면 `is_subscribed: true`. 영상 목록은 포함하지 않으며 [`GET /channel/{channel_id}/videos`](#get-channelchannel_idvideos)로 따로 가져옵니다.
 
 콘텐츠 협상:
 - `Accept: application/json` → JSON 응답
@@ -346,6 +348,44 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
   "is_subscribed": false
 }
 ```
+
+**에러**
+- `404` — `"채널을 찾을 수 없습니다."`
+
+---
+
+### GET /channel/{channel_id}/videos
+
+채널의 영상 목록. **선택적 인증** — 소유자에게는 비공개·처리 중·실패 영상도 포함되고, 그 외에는 공개된 `ready` 영상만 보입니다.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200`
+
+```json
+{
+  "videos": [
+    {
+      "id": "string",
+      "title": "string",
+      "thumbnail_url": "presigned URL | null",
+      "views": 0,
+      "uploaded_at": "datetime",
+      "status": "ready | processing | failed",
+      "description": "string",
+      "visibility": "public | unlisted | private"
+    }
+  ],
+  "total": 0,
+  "page": 1
+}
+```
+
+`description`/`visibility`는 채널 관리 탭의 수정 모달 프리필용입니다.
 
 **에러**
 - `404` — `"채널을 찾을 수 없습니다."`
@@ -387,7 +427,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 - `413` — `"파일이 너무 큽니다."`
 - `500` — `"동영상 업로드 중 오류가 발생했습니다."`
 
-> 처리 상태는 `GET /video/{video_id}` 또는 `GET /videos/channel/{channel_id}` 응답의 `status` 필드(`processing` → `ready`/`failed`)로 폴링합니다.
+> 처리 상태는 `GET /video/{video_id}` 또는 `GET /channel/{channel_id}/videos` 응답의 `status` 필드(`processing` → `ready`/`failed`)로 폴링합니다.
 
 ---
 
@@ -444,7 +484,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ## 동영상 (Video)
 
-> **경로 규칙** — 복수형 `/videos/...`는 목록 조회, 단수형 `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
+> **경로 규칙** — `/videos/...`는 사용자 기준 피드, `/channel/{channel_id}/videos`는 채널 영상 목록, `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
 >
 > **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscribe`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
 
@@ -528,9 +568,9 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ---
 
-### GET /videos/channel/{channel_id}
+### GET /videos/hot
 
-채널의 영상 목록. **선택적 인증** — 소유자에게는 비공개·처리 중·실패 영상도 포함되고, 그 외에는 공개된 `ready` 영상만 보입니다.
+핫한 동영상 목록. 인증 불필요.
 
 **쿼리 파라미터**
 
@@ -538,31 +578,20 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 |------|------|--------|------|
 | `page` | int (≥1) | 1 | 페이지 번호 |
 
-**응답** `200`
+**응답** `200` — `FeedOut`
 
-```json
-{
-  "videos": [
-    {
-      "id": "string",
-      "title": "string",
-      "thumbnail_url": "presigned URL | null",
-      "views": 0,
-      "uploaded_at": "datetime",
-      "status": "ready | processing | failed",
-      "description": "string",
-      "visibility": "public | unlisted | private"
-    }
-  ],
-  "total": 0,
-  "page": 1
-}
-```
+- 선정 기준: TBD
 
-`description`/`visibility`는 채널 관리 탭의 수정 모달 프리필용입니다.
+---
+
+### GET /videos/library
+
+라이브러리 화면 데이터(시청기록 + 내 재생목록)를 한 번에 반환합니다. **인증 필요.**
+
+**응답** `200` — 형식 TBD
 
 **에러**
-- `404` — `"채널을 찾을 수 없습니다."`
+- `401` — 미로그인
 
 ---
 
