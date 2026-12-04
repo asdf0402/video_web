@@ -29,7 +29,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
 |--------|------|:----:|-----------|:----:|------|
 | `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
-| `GET` | `/channel/{channel_id}` | 선택 | `?page` | `200` | 채널 상세 + 영상 목록 (JSON/HTML 협상) |
+| `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) — 영상 목록은 `/videos/channel/{channel_id}` |
 | `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
 | `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
 | `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
@@ -38,7 +38,10 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
 |--------|------|:----:|-----------|:----:|------|
-| `GET` | `/videos` | — | `?page` | `200` | 공개 영상 목록 (페이지네이션) |
+| `GET` | `/videos/home` | 선택 | `?page` `?seed` | `200` | 홈 피드 (로그인 + 추천 모델 → 개인화, 그 외 최신순) |
+| `GET` | `/videos/subscribe` | 필수 | `?page` | `200` | 구독한 채널의 영상 (최신순) |
+| `GET` | `/videos/category/{category_id}` | — | `?page` | `200` | 특정 카테고리 영상 (최신순) |
+| `GET` | `/videos/channel/{channel_id}` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
 | `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
 
 ### 페이지 (HTML 서빙)
@@ -320,17 +323,11 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ### GET /channel/{channel_id}
 
-채널 상세 + 동영상 목록(페이지네이션). **선택적 인증** — 로그인 사용자가 소유자면 `is_owner: true`.
+채널 정보를 반환합니다. **선택적 인증** — 로그인 사용자가 소유자면 `is_owner: true`, 구독 중이면 `is_subscribed: true`. 영상 목록은 포함하지 않으며 [`GET /videos/channel/{channel_id}`](#get-videoschannelchannel_id)로 따로 가져옵니다.
 
 콘텐츠 협상:
 - `Accept: application/json` → JSON 응답
-- 그 외 → `channel.html`에 데이터를 주입한 HTML 응답 (`window.__CHANNEL_DATA__`)
-
-**쿼리 파라미터**
-
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int | 1 | 동영상 페이지 번호 |
+- 그 외 → `channel.html` (페이지가 같은 경로를 JSON으로 다시 요청해 채움)
 
 **응답** `200` (JSON)
 
@@ -342,21 +339,11 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
   "owner_id": "string",
   "created_at": "datetime",
   "video_count": 0,
+  "total_views": 0,
   "avatar_url": "presigned URL | null",
   "subscribe_num": 0,
   "is_owner": false,
-  "videos": [
-    {
-      "id": "string",
-      "title": "string",
-      "thumbnail_url": "presigned URL | null",
-      "views": 0,
-      "uploaded_at": "datetime",
-      "status": "ready | processing | failed"
-    }
-  ],
-  "total": 0,
-  "page": 1
+  "is_subscribed": false
 }
 ```
 
@@ -400,7 +387,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 - `413` — `"파일이 너무 큽니다."`
 - `500` — `"동영상 업로드 중 오류가 발생했습니다."`
 
-> 처리 상태는 `GET /video/{video_id}` 또는 채널 응답의 `status` 필드(`processing` → `ready`/`failed`)로 폴링합니다.
+> 처리 상태는 `GET /video/{video_id}` 또는 `GET /videos/channel/{channel_id}` 응답의 `status` 필드(`processing` → `ready`/`failed`)로 폴링합니다.
 
 ---
 
@@ -457,17 +444,9 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 ## 동영상 (Video)
 
-### GET /videos
-
-공개 동영상 목록(페이지네이션). 인증 불필요.
-
-**쿼리 파라미터**
-
-| 이름 | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `page` | int | 1 | 페이지 번호 |
-
-**응답** `200`
+> **경로 규칙** — 복수형 `/videos/...`는 목록 조회, 단수형 `/video/{video_id}`는 영상 하나(시청), `/channel/video/{video_id}`는 소유자 관리입니다.
+>
+> **피드 응답 (`FeedOut`)** — `/videos/home`, `/videos/subscribe`, `/videos/category/{category_id}`는 아래 형식을 공유합니다. 비공개(`private`)·미완료(`processing`/`failed`) 영상은 포함되지 않습니다.
 
 ```json
 {
@@ -477,14 +456,113 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
       "title": "string",
       "channel_id": "string",
       "channel_name": "string",
+      "channel_avatar": "presigned URL | null",
       "thumbnail_url": "presigned URL | null",
-      "views": 0
+      "views": 0,
+      "uploaded_at": "datetime"
     }
   ],
   "total": 0,
   "page": 1
 }
 ```
+
+---
+
+### GET /videos/home
+
+홈 피드. **선택적 인증.**
+
+- 로그인 + 추천 모델 로드 시: 개인화 순서(사용자별 캐시, 시청·카테고리 가중치 변경 시 재계산).
+- 비로그인 또는 모델 없음: 최신순.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+| `seed` | string | — | 새로고침별 셔플 시드. 같은 seed면 같은 순서(무한 스크롤 일관성), 없으면 점수 내림차순. 최신순 피드에서는 무시 |
+
+**응답** `200` — `FeedOut`
+
+**에러**
+- `422` — `page` < 1
+
+---
+
+### GET /videos/subscribe
+
+구독한 채널들의 영상을 최신순으로 반환합니다. **인증 필요.**
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200` — `FeedOut` (구독 채널이 없으면 `videos: []`, `total: 0`)
+
+**에러**
+- `401` — 미로그인
+- `422` — `page` < 1
+
+---
+
+### GET /videos/category/{category_id}
+
+특정 카테고리의 영상을 최신순으로 반환합니다(개인화 없음). 인증 불필요.
+
+카테고리 탐색 화면은 별도 묶음 API 없이, 클라이언트가 카테고리마다 이 엔드포인트를 호출해 섹션을 채웁니다.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200` — `FeedOut`
+
+**에러**
+- `404` — `"카테고리를 찾을 수 없습니다."`
+- `422` — `category_id` 또는 `page` < 1
+
+---
+
+### GET /videos/channel/{channel_id}
+
+채널의 영상 목록. **선택적 인증** — 소유자에게는 비공개·처리 중·실패 영상도 포함되고, 그 외에는 공개된 `ready` 영상만 보입니다.
+
+**쿼리 파라미터**
+
+| 이름 | 타입 | 기본값 | 설명 |
+|------|------|--------|------|
+| `page` | int (≥1) | 1 | 페이지 번호 |
+
+**응답** `200`
+
+```json
+{
+  "videos": [
+    {
+      "id": "string",
+      "title": "string",
+      "thumbnail_url": "presigned URL | null",
+      "views": 0,
+      "uploaded_at": "datetime",
+      "status": "ready | processing | failed",
+      "description": "string",
+      "visibility": "public | unlisted | private"
+    }
+  ],
+  "total": 0,
+  "page": 1
+}
+```
+
+`description`/`visibility`는 채널 관리 탭의 수정 모달 프리필용입니다.
+
+**에러**
+- `404` — `"채널을 찾을 수 없습니다."`
 
 ---
 
