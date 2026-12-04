@@ -6,7 +6,7 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 
 > 인증 표기: **—** 불필요 · **선택** 비로그인 가능(로그인 시 응답 달라짐) · **필수** 로그인 필요 · **쿠키** refresh 쿠키 필요
 
-### 동영상 (Video)
+### 피드 (Videos)
 
 | 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
 |--------|------|:----:|-----------|:----:|------|
@@ -23,11 +23,23 @@ Video Web 백엔드 (FastAPI) API 명세서입니다. 아래 **엔드포인트 �
 |--------|------|:----:|-----------|:----:|------|
 | `POST` | `/channel` | 필수 | form-data | `201` | 채널 생성 (사용자당 1개) |
 | `GET` | `/channel/{channel_id}` | 선택 | — | `200` | 채널 정보 (JSON/HTML 협상) |
-| `GET` | `/channel/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL |
 | `GET` | `/channel/{channel_id}/videos` | 선택 | `?page` | `200` | 채널 영상 목록 (소유자는 비공개·처리 중 포함) |
 | `POST` | `/channel/upload` | 필수 | form-data | `202` | 동영상 업로드 접수 (백그라운드 변환) |
 | `PATCH` | `/channel/video/{video_id}` | 필수 | JSON | `200` | 영상 정보 수정 (소유자만) |
 | `DELETE` | `/channel/video/{video_id}` | 필수 | — | `204` | 영상 삭제 (소유자만) |
+
+### 동영상 (플레이어)
+
+| 메서드 | 경로 | 인증 | 요청 형식 | 성공 | 설명 |
+|--------|------|:----:|-----------|:----:|------|
+| `GET` | `/video/{video_id}` | 선택 | — | `200` | 재생 데이터 + 화질별 URL (좋아요 수·내 좋아요 여부 포함) |
+| `POST` | `/video/{video_id}/like` | 필수 | — | `200` | 좋아요 (이미 눌렀으면 그대로) |
+| `DELETE` | `/video/{video_id}/like` | 필수 | — | `200` | 좋아요 취소 |
+| `GET` | `/video/{video_id}/comments` | 선택 | — | `200` | 댓글 목록 |
+| `POST` | `/video/{video_id}/comments` | 필수 | JSON | `201` | 댓글 작성 |
+| `DELETE` | `/video/{video_id}/comments/{comment_id}` | 필수 | — | `204` | 댓글 삭제 (작성자만) |
+| `POST` | `/video/{video_id}/progress` | 필수 | JSON | `204` | 시청 위치 저장 (이어보기용) |
+
 
 ### 인증 (Auth)
 
